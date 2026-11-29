@@ -58,7 +58,7 @@ export default function PrivacyPage() {
               <li><strong>Resend</strong> — transactional email (resend.com/privacy)</li>
               <li><strong>Vercel</strong> — app hosting (vercel.com/legal/privacy-policy)</li>
               <li><strong>Google</strong> — if you choose to sign in with your Google account, or once Google Calendar sync is switched on for your sessions</li>
-              <li><strong>Your teacher and GEM</strong> — your first name, and any care note, for sessions you hold a place in</li>
+              <li><strong>Your teacher and GEM</strong> — your first name, any care note, and who you&rsquo;re buddied up with if you switch on Buddy Me Up, for sessions you hold a place in</li>
               <li><strong>Your buddy or buddy group</strong> — only if you switch on Buddy Me Up for a session: your first name and Say hello line, nothing else</li>
               <li><strong>The mate who invited you</strong> — they see how many people joined through their link, never who</li>
               <li><strong>The mate who shouted you a place</strong> — we tell them when you claim it, or if you let them know you can&rsquo;t make it, using your first name only</li>
@@ -75,7 +75,7 @@ export default function PrivacyPage() {
 
           <div id="buddy" className="scroll-mt-6">
             <h2 className="font-bold mb-2">Buddy Me Up</h2>
-            <p className="text-muted">Buddy Me Up is optional and off unless you switch it on, one session at a time. When the session goes ahead, we match you with one or a few others who switched it on too. We only share your first name and your Say hello line with them. We never share your surname, email, phone number or care note. Your Say hello line can&rsquo;t include phone numbers, emails or social handles: swap those in person if you like. Your Say hello line and match are deleted one week after the session (or straight away if it&rsquo;s called off). You can switch it off any time before joining closes. Buddy Me Up is for over-18s.</p>
+            <p className="text-muted">Buddy Me Up is optional and off unless you switch it on, one session at a time. When the session goes ahead, we match you with one or a few others who switched it on too. We only share your first name and your Say hello line with them. We never share your surname, email, phone number or care note. Your teacher, your GEM and Stretchy HQ can see who&rsquo;s buddied up, so they can help you find each other on the day. Your Say hello line can&rsquo;t include phone numbers, emails or social handles: swap those in person if you like. Your Say hello line and match are deleted one week after the session (or straight away if it&rsquo;s called off). You can switch it off any time before joining closes. Buddy Me Up is for over-18s.</p>
           </div>
 
           <div id="shout" className="scroll-mt-6">

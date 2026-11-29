@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { cleanHello, myBuddies } from "@/lib/buddy";
+import { cleanHello, myBuddies, notifyHQBuddySignup } from "@/lib/buddy";
 import { finalCharge } from "@/lib/sessionTimes";
 
 // GET  /api/buddy?sessionId=…  → { on, hello, open, matched, buddies }
@@ -81,6 +81,8 @@ export async function POST(request: NextRequest) {
       console.error("buddy_optins save error:", error);
       return NextResponse.json({ error: "Couldn't save that. Try again." }, { status: 500 });
     }
+    // HQ hears when someone first switches it on (not every hello edit).
+    if (!before.on) await notifyHQBuddySignup(admin, body.sessionId, user.id, cleaned.hello);
   }
   return NextResponse.json(await state(admin, body.sessionId, user.id));
 }

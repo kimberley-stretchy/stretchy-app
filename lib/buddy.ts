@@ -2,6 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendAttendeeBatch } from "@/lib/stretchy-email";
 import { sendPushToUsers } from "@/lib/push-server";
 import { finalCharge } from "@/lib/sessionTimes";
+import { notifyHQ } from "@/lib/notifyLifecycle";
+import { APP_URL } from "@/lib/stretchy-email";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Buddy Me Up (SOCIAL_BOOKING_BRIEF.md section 6).
@@ -118,6 +120,14 @@ export async function runBuddyMatching(admin: SupabaseClient, session: MatchSess
       if (a?.email) {
         await sendAttendeeBatch([{ type: "buddy_solo", payload: { to: a.email, name: firstName(a.name), sessionTitle: session.title, date: "", sessionId: session.id } }]);
         await admin.from("buddy_optins").update({ solo_notified_at: now.toISOString() }).eq("session_id", session.id).eq("user_id", one);
+        await notifyHQ({
+          subject: `Buddy Me Up: no match yet for ${session.title}`,
+          scheme: "orange",
+          kicker: "Stretchy HQ · Buddy Me Up 👋",
+          heading: `${escHtml(a.name?.trim() || "Someone")} has no buddy yet`,
+          sessionId: session.id,
+          rows: [`They're the only one on Buddy Me Up for <strong>${escHtml(session.title)}</strong> so far. We've told them, and they'll be matched if anyone else switches it on. Worth asking the GEM to say hello.`],
+        });
         return { matched: 0, solo: 1 };
       }
     }
@@ -148,6 +158,20 @@ export async function runBuddyMatching(admin: SupabaseClient, session: MatchSess
     }
   }
   await sendAttendeeBatch(items);
+  // HQ hears about every match, with full names, in case someone asks.
+  const fullName = (u: string) => people.get(u)?.name?.trim() || "A Stretchy-goer";
+  await notifyHQ({
+    subject: `Buddy Me Up matched: ${session.title}`,
+    scheme: "orange",
+    kicker: "Stretchy HQ · Buddy Me Up 👋",
+    heading: `New buddies for ${escHtml(session.title)}`,
+    sessionId: session.id,
+    rows: [
+      ...changed.map((c) => `<strong>${c.members.map(fullName).map(escHtml).join(" + ")}</strong>${c.newMembers.length < c.members.length ? " (one late joiner added)" : ""}`),
+      "Each of them has been emailed their buddy's first name and hello. The GEM and teacher can see the groups on the run sheet.",
+    ],
+    cta: { href: `${APP_URL}/host/session/${session.id}/run-sheet`, text: "See the run sheet" },
+  });
   await sendPushToUsers(everyone, {
     title: "Meet your Stretchy Buddy 👋",
     body: `${session.title}: we've matched you up. Check your email to see who.`,
@@ -155,6 +179,65 @@ export async function runBuddyMatching(admin: SupabaseClient, session: MatchSess
   }).catch(console.error);
 
   return { matched: newRows.length, solo: 0 };
+}
+
+const escHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** HQ hears whenever someone switches Buddy Me Up on. Never throws. */
+export async function notifyHQBuddySignup(admin: SupabaseClient, sessionId: string, userId: string, hello: string | null): Promise<void> {
+  try {
+    const [{ data: session }, people, { count }] = await Promise.all([
+      admin.from("sessions").select("title, starts_at").eq("id", sessionId).maybeSingle(),
+      getPeople(admin, [userId]),
+      admin.from("buddy_optins").select("user_id", { count: "exact", head: true }).eq("session_id", sessionId),
+    ]);
+    const name = people[0]?.name?.trim() || "Someone";
+    const title = session?.title ?? "a session";
+    await notifyHQ({
+      subject: `Buddy Me Up: ${name} signed up for ${title}`,
+      scheme: "orange",
+      kicker: "Stretchy HQ · Buddy Me Up 👋",
+      heading: `${escHtml(name)} wants a buddy`,
+      sessionId,
+      rows: [
+        `<strong>${escHtml(title)}</strong>`,
+        hello ? `Their hello: “${escHtml(hello)}”` : "No hello added.",
+        `<strong>${count ?? 1}</strong> on Buddy Me Up for this session so far. We match people 36 hours out, then every 15 minutes for anyone who joins later.`,
+      ],
+      cta: { href: `${APP_URL}/host/session/${sessionId}/run-sheet`, text: "See the run sheet" },
+    });
+  } catch (e) {
+    console.error("notifyHQBuddySignup error:", e);
+  }
+}
+
+/**
+ * Buddy Me Up for the run sheet (GEM, teacher, HQ): each group by name, who
+ * each person is with, and who's switched it on but isn't matched yet.
+ * Only people still holding a place are shown.
+ */
+export async function buddyRoster(
+  admin: SupabaseClient,
+  sessionId: string,
+  holding: Set<string>,
+  nameOf: (userId: string) => string
+): Promise<{ groups: { no: number; names: string[] }[]; waiting: string[]; withOf: Map<string, string[]> }> {
+  const [{ data: optins }, { data: matches }] = await Promise.all([
+    admin.from("buddy_optins").select("user_id").eq("session_id", sessionId),
+    admin.from("buddy_matches").select("user_id, group_no").eq("session_id", sessionId),
+  ]);
+  const byNo = new Map<number, string[]>();
+  for (const m of matches ?? []) if (holding.has(m.user_id)) byNo.set(m.group_no, [...(byNo.get(m.group_no) ?? []), m.user_id]);
+  const withOf = new Map<string, string[]>();
+  const groups = Array.from(byNo.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, members], i) => {
+      for (const u of members) withOf.set(u, members.filter((x) => x !== u).map(nameOf));
+      return { no: i + 1, names: members.map(nameOf) };
+    });
+  const matched = new Set((matches ?? []).map((m) => m.user_id));
+  const waiting = (optins ?? []).filter((o) => holding.has(o.user_id) && !matched.has(o.user_id)).map((o) => nameOf(o.user_id));
+  return { groups, waiting, withOf };
 }
 
 async function getPeople(admin: SupabaseClient, userIds: string[]) {

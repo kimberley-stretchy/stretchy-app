@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import SMark from "@/components/SMark";
 import { createClient } from "@/lib/supabase/client";
+import BuddyBox, { type BuddyInfo } from "@/components/host/BuddyBox";
 
 type RosterAttendee = {
   holdId: string;
@@ -24,6 +25,7 @@ type RosterData = {
     gemName: string | null;
   };
   roster: RosterAttendee[];
+  buddies?: BuddyInfo;
 };
 
 function initials(name: string) {
@@ -184,6 +186,8 @@ export default function BeforeYouStartPage() {
             </div>
           </div>
         </div>
+
+        <BuddyBox buddies={data.buddies} />
 
         {firstTimers > 0 && (
           <div className="rounded-2xl p-4" style={{ background: "#EFDEDB" }}>

@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import SMark from "@/components/SMark";
 import { createClient } from "@/lib/supabase/client";
+import BuddyBox, { type BuddyInfo } from "@/components/host/BuddyBox";
 
 type RosterAttendee = {
   holdId: string;
@@ -15,6 +16,7 @@ type RosterAttendee = {
   movingWithCareDuration: string | null;
   isFirstTimer: boolean;
   badge?: string | null;
+  buddyWith?: string[] | null;
 };
 
 type Notice = { id: string; author_name: string; message: string; created_at: string };
@@ -31,6 +33,7 @@ type RosterData = {
     spotifyPlaylistUrl: string | null;
   };
   roster: RosterAttendee[];
+  buddies?: BuddyInfo;
   notices: Notice[];
 };
 
@@ -318,6 +321,8 @@ export default function GemRunSheetPage() {
           )}
         </div>
 
+        <BuddyBox buddies={data.buddies} />
+
         <div className="flex flex-col gap-2">
           {visible.map((a) => {
             const care = !!a.movingWithCareNote;
@@ -359,6 +364,9 @@ export default function GemRunSheetPage() {
                   <p className="text-xs mt-0.5" style={{ color: isIn ? "rgba(20,17,15,.55)" : "#9A9590" }}>
                     {isIn ? "Checked in" : "Not here yet"}
                   </p>
+                  {a.buddyWith && a.buddyWith.length > 0 && (
+                    <p className="text-xs mt-0.5 text-ink/70">👋 Buddied with <strong>{a.buddyWith.join(" + ")}</strong></p>
+                  )}
                   {care && (
                     <p className="text-xs font-semibold text-ink/85 mt-1.5 leading-snug whitespace-pre-wrap rounded-lg px-2 py-1.5" style={{ background: "rgba(252,187,22,.28)" }}>
                       {a.movingWithCareNote}
