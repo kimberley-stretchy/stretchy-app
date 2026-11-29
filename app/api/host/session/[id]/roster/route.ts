@@ -3,6 +3,7 @@ import { liveTeamNotices } from "@/lib/teamNotices";
 import { careNotesFor } from "@/lib/careNotes";
 import { stretchyBadge, previousSessions } from "@/lib/stretchyBadge";
 import { getViewer } from "@/lib/runSheetAccess";
+import { buddyRoster } from "@/lib/buddy";
 
 
 // GET /api/host/session/[id]/roster — the GEM run sheet / teacher before-you-start data:
@@ -42,14 +43,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const before = await previousSessions(admin, userIds, id);
 
   const attendeeByUserId = new Map((attendees ?? []).map((a) => [a.auth_user_id, a]));
+  const nameOf = (userId: string) => {
+    const a = attendeeByUserId.get(userId);
+    return a?.name ? (a.name.includes("@") ? a.name.split("@")[0] : a.name) : "Stretchy mate";
+  };
+  const buddies = await buddyRoster(admin, id, new Set(userIds), nameOf);
   const hostNameById = new Map((hostRows ?? []).map((h) => [h.id, h.name]));
 
   const roster = (holds ?? []).map((h) => {
-    const a = attendeeByUserId.get(h.user_id);
     return {
       holdId: h.id,
       // No real name on file → the first part of their email, never the whole address.
-      name: a?.name ? (a.name.includes("@") ? a.name.split("@")[0] : a.name) : "Stretchy mate",
+      name: nameOf(h.user_id),
+      buddyWith: buddies.withOf.get(h.user_id) ?? null,
       checkedInAt: h.checked_in_at,
       places: h.quantity ?? 1,
       movingWithCareNote: care.get(h.user_id)?.note ?? null,
@@ -75,6 +81,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       gemName: session.gem_host_id ? hostNameById.get(session.gem_host_id) ?? null : null,
     },
     roster,
+    // Buddy Me Up: who's matched with who, and who's still waiting. Lets the
+    // GEM, teacher or HQ help people find each other, or answer "who's my buddy?".
+    buddies: { groups: buddies.groups, waiting: buddies.waiting },
     notices: notices ?? [],
     // Messages from Stretchy HQ to the whole team ("No Stretchy next week…").
     teamNotices: await liveTeamNotices(admin),
