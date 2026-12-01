@@ -14,7 +14,7 @@
 // Layout is table-based so mail clients render it reliably.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { page as basePage, h1, hey, msg, label, APP_URL, type Scheme, type AttendeeEmailType, type AttendeeEmailPayload, type EmailFooter } from "@/lib/stretchy-email";
+import { page as basePage, h1, hey, msg, label, APP_URL, SCHEMES, type Scheme, type AttendeeEmailType, type AttendeeEmailPayload, type EmailFooter } from "@/lib/stretchy-email";
 import { sessionTimes, subjectDate } from "@/lib/sessionTimes";
 import { calculatePrice, maxPriceToPromise, priceRightNow, priceHasDropped } from "@/lib/pricing";
 import { venueLine, meetLine } from "@/lib/sessionDisplay";
@@ -234,15 +234,26 @@ function pillRow(sc: Scheme, items: { href: string; text: string }[], margin?: s
 }
 
 /**
- * "Who's coming with you?": share this session straight from the email.
- * WhatsApp · Text · Email · Facebook open with the message and link filled in.
- * Emails can't copy to the clipboard, so "🔗 Copy link" opens their booking
- * page with the share panel open (?share=1), one tap from copied. The chain
- * icon is what Facebook, Instagram and WhatsApp use for "Copy link", and the
- * same as our site's ShareRow. Instagram and TikTok have no share links, so
- * they copy it too. Then Shout a mate · Buddy Me Up. Hidden for people who
- * turned share prompts off. (Kimberley, 2 Dec 2026: no link written out.)
+ * "Who's coming with you?": one row of round icon buttons to share this
+ * session straight from the email (Kimberley, 2 Dec 2026: icons only, no
+ * written-out link). WhatsApp · Text · Email · Facebook open with the message
+ * and link filled in. Emails can't copy to the clipboard, and Instagram and
+ * TikTok have no share links, so Instagram · TikTok · Copy link open their
+ * booking page with the share panel open (?share=1), one tap from copied.
+ * Then Shout a mate · Buddy Me Up. Hidden for people who turned share prompts off.
+ *
+ * Icons are PNGs (Gmail and Outlook strip SVG) in public/images/email/share,
+ * one per email colour: {icon}-{scheme}.png. Brand logos from Simple Icons
+ * (CC0); Email, Text and the chain link drawn to match our site's ShareRow.
  */
+function shareIcons(sc: Scheme, items: { href: string; icon: string; alt: string }[]) {
+  const scheme = Object.entries(SCHEMES).find(([, v]) => v.bg === sc.bg)?.[0] ?? "blue";
+  const w = `${Math.floor(100 / items.length)}%`;
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;"><tr>${items.map((it) =>
+    `<td width="${w}" align="center" style="padding:0 2px;"><a href="${it.href}" title="${it.alt}" style="display:inline-block;width:40px;height:40px;line-height:40px;border-radius:999px;background:${sc.text};text-align:center;text-decoration:none;"><img src="${APP_URL}/images/email/share/${it.icon}-${scheme}.png" width="22" height="22" alt="${it.alt}" style="display:inline-block;vertical-align:middle;border:0;width:22px;height:22px;" /></a></td>`
+  ).join("")}</tr></table>`;
+}
+
 function whoCard(sc: Scheme, p: AttendeeEmailPayload, c: Ctx) {
   if (p.sharePromptsOff) return "";
   const base = c.manageUrl;
@@ -250,21 +261,22 @@ function whoCard(sc: Scheme, p: AttendeeEmailPayload, c: Ctx) {
   const link = c.sessionUrl;
   const share = p.startsAt ? sessionShareMessage({ starts_at: p.startsAt, location_name: p.venue }, link) : null;
   const text = share ? share.body : `Keen to join me at Stretchy? ${link}`;
-  const shareItems = [
-    { href: `https://wa.me/?text=${encodeURIComponent(text)}`, text: "WhatsApp" },
-    { href: `sms:?&body=${encodeURIComponent(text)}`, text: "Text" },
-    { href: `mailto:?subject=${encodeURIComponent(share?.subject ?? "Keen to join me at Stretchy?")}&body=${encodeURIComponent(text)}`, text: "Email" },
-  ];
-  const shareItems2 = [
-    { href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`, text: "Facebook" },
-    { href: `${base}${join}share=1`, text: "🔗 Copy link" },
+  const copyPage = `${base}${join}share=1`;
+  const icons = [
+    { href: `https://wa.me/?text=${encodeURIComponent(text)}`, icon: "whatsapp", alt: "WhatsApp" },
+    { href: `sms:?&body=${encodeURIComponent(text)}`, icon: "text", alt: "Text" },
+    { href: `mailto:?subject=${encodeURIComponent(share?.subject ?? "Keen to join me at Stretchy?")}&body=${encodeURIComponent(text)}`, icon: "email", alt: "Email" },
+    { href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(link)}`, icon: "facebook", alt: "Facebook" },
+    { href: copyPage, icon: "instagram", alt: "Instagram" },
+    { href: copyPage, icon: "tiktok", alt: "TikTok" },
+    { href: copyPage, icon: "link", alt: "Copy link" },
   ];
   const items = [
     (SHOUT_LIVE || previewAll()) && { href: p.sessionId ? `${APP_URL}${shoutPath(p.sessionId)}` : `${APP_URL}/sessions`, text: "Shout a mate 🎁" },
     (BUDDY_LIVE || previewAll()) && { href: `${base}${join}buddy=1`, text: "Buddy Me Up 👋" },
   ].filter(Boolean) as { href: string; text: string }[];
-  const small = `margin:0 4px 8px;font-size:13px;line-height:1.5;color:${sc.text};`;
-  return `<div style="border:2px solid ${sc.text};border-radius:16px;padding:14px 12px;margin:0 0 12px;"><p style="margin:0 4px 10px;font-family:${CHUBB};font-weight:900;font-size:20px;line-height:1;text-transform:uppercase;color:${sc.text};">Who's coming with you?</p><p style="${small}"><strong>Share with a mate</strong></p>${pillRow(sc, shareItems, "0 0 8px")}${pillRow(sc, shareItems2, "0 0 8px")}<p style="${small}opacity:.75;">Instagram or TikTok? Tap Copy link, then paste it into your story or DM.</p>${items.length ? pillRow(sc, items, "6px 0 0") : ""}</div>`;
+  const small = `margin:0 4px 10px;font-size:13px;line-height:1.5;color:${sc.text};`;
+  return `<div style="border:2px solid ${sc.text};border-radius:16px;padding:14px 12px;margin:0 0 12px;"><p style="margin:0 4px 10px;font-family:${CHUBB};font-weight:900;font-size:20px;line-height:1;text-transform:uppercase;color:${sc.text};">Who's coming with you?</p><p style="${small}"><strong>Share with a mate</strong></p>${shareIcons(sc, icons)}${items.length ? pillRow(sc, items, "12px 0 0") : ""}</div>`;
 }
 
 /** The only links at the bottom of every email. */
