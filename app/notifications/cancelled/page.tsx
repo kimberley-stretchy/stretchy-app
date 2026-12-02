@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, Suspense } from "react";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import SMark from "@/components/SMark";
@@ -42,7 +43,7 @@ function CancelledContent() {
 
       <div className="px-4 max-w-lg mx-auto">
         <p className="font-mono text-xs font-bold uppercase tracking-[0.20em] text-muted mb-3">
-          Didn&apos;t hit the minimum this time
+          {alwaysOnNow() ? "Called off this time" : <>Didn&apos;t hit the minimum this time</>}
         </p>
 
         <h1 className="font-display font-bold text-ink mb-5" style={{ fontSize: "clamp(52px, 14vw, 68px)", letterSpacing: "-0.04em", lineHeight: "0.92" }}>
@@ -50,7 +51,7 @@ function CancelledContent() {
         </h1>
 
         <p className="text-sm text-ink leading-relaxed mb-6">
-          <strong>{title}</strong> didn&rsquo;t reach its minimum, so it&rsquo;s not going ahead this time.{" "}
+          {alwaysOnNow() ? <>Sorry, we&rsquo;ve had to call <strong>{title}</strong> off.</> : <><strong>{title}</strong> didn&rsquo;t reach its minimum, so it&rsquo;s not going ahead this time.</>}{" "}
           <strong>You pay nothing.</strong> If your bank shows a pending amount, it&rsquo;ll drop off in a few days. We&rsquo;d love to see you at the next one.
         </p>
 

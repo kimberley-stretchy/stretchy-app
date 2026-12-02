@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { loadStripe } from "@stripe/stripe-js";
 import { requestPushPermission } from "@/lib/push";
+import { AO_PRICE_SHORT } from "@/lib/alwaysOn";
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
 import {
   Elements,
@@ -47,6 +48,7 @@ function CardForm({
   quantity,
   accessToken,
   late,
+  ao = false,
   askName,
   askPhone,
   repricing,
@@ -63,6 +65,8 @@ function CardForm({
   quantity: number;
   accessToken: string;
   late: boolean;
+  /** Always going ahead (lib/alwaysOn.ts): no "not enough people" line. */
+  ao?: boolean;
   /** We don't have a real first name for this person yet — ask (required). */
   askName: boolean;
   /** We don't have a mobile for them — offer the field (optional). */
@@ -187,7 +191,7 @@ function CardForm({
         </div>
         {quantity > 1 && (
           <p style={{ fontSize: 11, color: "rgba(26,26,26,0.45)", marginTop: 4 }}>
-            ${priceNZD.toFixed(2)} max per person. Drops as more people join.
+            ${priceNZD.toFixed(2)} max per person. {ao ? AO_PRICE_SHORT : "Drops as more people join."}
           </p>
         )}
       </div>
@@ -233,7 +237,7 @@ function CardForm({
         By saving your card, you agree Stretchy can charge it for this booking: the final price,
         30 minutes before the session, and never more than ${(priceNZD * quantity).toFixed(2)}
         {quantity > 1 ? ` for your ${quantity} places` : ""}.
-        {late ? "" : " Not enough people? You pay nothing."}{" "}
+        {late || ao ? "" : " Not enough people? You pay nothing."}{" "}
         <NewTabLink href={CANCELLATION_POLICY_HREF}>Cancellation policy</NewTabLink>
       </p>
 
@@ -281,6 +285,7 @@ export default function HoldModal({
   sessionTitle,
   accessToken,
   late = false,
+  ao = false,
   onClose,
 }: {
   sessionId: string;
@@ -288,6 +293,8 @@ export default function HoldModal({
   accessToken: string;
   /** Inside 36 hrs out: joining is still open but there's no free cancelling. */
   late?: boolean;
+  /** Always going ahead (lib/alwaysOn.ts). */
+  ao?: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -445,6 +452,7 @@ export default function HoldModal({
               quantity={quantity}
               accessToken={accessToken}
               late={late}
+              ao={ao}
               askName={askName}
               askPhone={askPhone}
               repricing={repricing}

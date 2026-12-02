@@ -1,5 +1,6 @@
 // Server component — fetches sessions at request time, no loading state
 import type { Metadata } from "next";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import { createClient } from "@supabase/supabase-js";
 import SessionsClient from "./SessionsClient";
 
@@ -9,10 +10,10 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "What's on — Stretchy",
-  description: "Community yoga, pilates and movement sessions across Auckland. Hold your place, and the price drops as more people join.",
+  description: "Community yoga, pilates and movement sessions across Auckland. Hold your place" + (alwaysOnNow() ? ". Once we’ve covered our session costs, the price drops for everyone." : ", and the price drops as more people join.") + "",
   openGraph: {
     title: "What's on — Stretchy",
-    description: "Community yoga, pilates and movement sessions across Auckland. Hold your place, and the price drops as more people join.",
+    description: "Community yoga, pilates and movement sessions across Auckland. Hold your place" + (alwaysOnNow() ? ". Once we’ve covered our session costs, the price drops for everyone." : ", and the price drops as more people join.") + "",
   },
 };
 

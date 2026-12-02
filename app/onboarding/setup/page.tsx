@@ -6,6 +6,7 @@ import Link from "next/link";
 import { loadStripe } from "@stripe/stripe-js";
 import { Elements, PaymentElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import SMark from "@/components/SMark";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
 import { createClient } from "@/lib/supabase/client";
 
@@ -132,10 +133,12 @@ function SetupForm({
           <strong>Up to 36 hours before: free to cancel.</strong> No charge, no questions.
         </p>
         <p className="text-xs leading-[1.6] mb-2.5" style={{ color: "#14110F" }}>
-          <strong>36 hours before: going ahead, or not.</strong> If we have the minimum number of people, we&rsquo;re on. If not, it&rsquo;s called off and you pay nothing. Free cancelling ends here.
+          {alwaysOnNow()
+            ? <><strong>36 hours before: going ahead.</strong> Until the end of February 2027, every session goes ahead whatever the numbers. Free cancelling ends here.</>
+            : <><strong>36 hours before: going ahead, or not.</strong> If we have the minimum number of people, we&rsquo;re on. If not, it&rsquo;s called off and you pay nothing. Free cancelling ends here.</>}
         </p>
         <p className="text-xs leading-[1.6] mb-2.5" style={{ color: "#14110F" }}>
-          <strong>36 hours to 30 minutes before: still room to join.</strong> More people can join and the price keeps dropping for everyone.
+          <strong>36 hours to 30 minutes before: still room to join.</strong> {alwaysOnNow() ? <>More people can join. Once we&rsquo;ve covered our session costs, the price drops for everyone.</> : <>More people can join and the price keeps dropping for everyone.</>}
         </p>
         <p className="text-xs leading-[1.6] mb-2.5" style={{ color: "#14110F" }}>
           <strong>30 minutes before: final price charged.</strong> Joining closes and we charge your card the final price. It&rsquo;s never more than the max price shown.

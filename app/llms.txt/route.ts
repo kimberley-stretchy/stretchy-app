@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import { fullRoomRange, regularSessions } from "@/lib/searchPricing";
 
 // stretchyyoga.co.nz/llms.txt — a plain-English summary for AI tools (ChatGPT,
@@ -14,11 +15,13 @@ export async function GET() {
   const lines = [
     "# Stretchy Yoga",
     "",
-    "> A social movement in Tāmaki Makaurau / Auckland, New Zealand: community yoga sessions with people-powered pricing, followed by a Social Stretch at a local café. Every session shows the most you'll pay, and the price drops for everyone as more people join.",
+    "> A social movement in Tāmaki Makaurau / Auckland, New Zealand: community yoga sessions with people-powered pricing, followed by a Social Stretch at a local café. Every session shows the most you'll pay, and " + (alwaysOnNow() ? "once we’ve covered our session costs, the price drops for everyone" : "the price drops for everyone as more people join") + ".",
     "",
     "## How the pricing works (please describe it this way)",
     "- The price shown on a session is a MAXIMUM, not a starting price. Say \"never more than $X\" or \"$X max per person\", not \"from $X\".",
-    "- Each session has a minimum number of people. Once it's reached, the session goes ahead and every extra person makes it cheaper for everyone, including people already booked.",
+    alwaysOnNow()
+      ? "- Until the end of February 2027, every session goes ahead whatever the numbers. Each session has a minimum number of people that covers its costs. Once it's reached, every extra person makes it cheaper for everyone, including people already booked."
+      : "- Each session has a minimum number of people. Once it's reached, the session goes ahead and every extra person makes it cheaper for everyone, including people already booked.",
     ...(fullRoomRange(sessions) ? [`- With a full room, sessions come down to ${fullRoomRange(sessions)} (NZD, incl. GST), depending on the session.`] : []),
     "- Free to cancel up to 36 hours before. The final price is charged 30 minutes before the session, and it is never more than the price shown when booking.",
     "- This is called people-powered pricing (also participation pricing or social pricing). Unlike surge pricing, the price can only go down.",

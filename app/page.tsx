@@ -4,6 +4,7 @@
 export const revalidate = 60;
 
 import { createClient } from "@supabase/supabase-js";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import MarketingNav from "@/components/marketing/MarketingNav";
 import Hero from "@/components/marketing/Hero";
 import WhatStretchyIs from "@/components/marketing/WhatStretchyIs";
@@ -231,7 +232,7 @@ export default async function HomePage() {
     alternateName: ["Stretchy", "Stretchy Social"],
     // Read by search and AI tools: say the price is a MAXIMUM that drops.
     description:
-      "A social movement in Tāmaki Makaurau / Auckland: community yoga sessions with people-powered pricing, then a Social Stretch at a local café. Every session shows the most you'll pay, and the price drops for everyone as more people join. The technology behind it, Stretchy Social (stretchy.social), is available to licence or white-label.",
+      "A social movement in Tāmaki Makaurau / Auckland: community yoga sessions with people-powered pricing, then a Social Stretch at a local café. Every session shows the most you'll pay, and " + (alwaysOnNow() ? "once we’ve covered our session costs, the price drops for everyone" : "the price drops for everyone as more people join") + ". The technology behind it, Stretchy Social (stretchy.social), is available to licence or white-label.",
     url: process.env.NEXT_PUBLIC_APP_URL || "https://www.stretchyyoga.co.nz",
     email: "kimberley@stretchyyoga.co.nz",
     areaServed: "Auckland, New Zealand",

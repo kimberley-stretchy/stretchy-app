@@ -5,6 +5,10 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import SMark from "@/components/SMark";
 import { calculatePrice } from "@/lib/pricing";
+import { alwaysOnNow } from "@/lib/alwaysOn";
+
+// Always going ahead (lib/alwaysOn.ts): thanks, not "it's going ahead" news.
+const AO = alwaysOnNow();
 
 type Session = {
   id: string;
@@ -50,22 +54,24 @@ function GoingAheadContent() {
       <nav className="flex items-center justify-between px-4 py-4 max-w-lg mx-auto">
         <Link href="/sessions"><SMark size={28} className="text-white" /></Link>
         <p className="font-mono text-xs font-bold uppercase tracking-widest" style={{ color: "rgba(255,255,255,0.7)" }}>
-          36 hrs out · Going ahead
+          {AO ? "36 hrs out" : "36 hrs out · Going ahead"}
         </p>
         <Link href="/sessions" className="text-2xl font-light leading-none" style={{ color: "rgba(255,255,255,0.7)" }} aria-label="Dismiss">×</Link>
       </nav>
 
       <div className="px-4 max-w-lg mx-auto">
         <p className="font-mono text-xs font-bold uppercase tracking-[0.20em] mb-3" style={{ color: "rgba(255,255,255,0.6)" }}>
-          It&rsquo;s on
+          {AO ? "36 hours to go" : <>It&rsquo;s on</>}
         </p>
 
         <h1 className="font-display font-bold mb-5 text-white" style={{ fontSize: "clamp(60px, 16vw, 76px)", letterSpacing: "-0.04em", lineHeight: "0.88" }}>
-          Going<br />ahead.
+          {AO ? <>See you<br />soon.</> : <>Going<br />ahead.</>}
         </h1>
 
         <p className="text-sm mb-6" style={{ color: "rgba(255,255,255,0.85)" }}>
-          <strong className="text-white">{title}</strong> hit its minimum, so it&rsquo;s going ahead and your place is confirmed. More people can still join and the price keeps dropping. No free cancelling from here.
+          {AO
+            ? <>Thanks for holding your place at <strong className="text-white">{title}</strong>. More people can still join, and once we&rsquo;ve covered our session costs, the price drops for everyone. No free cancelling from here.</>
+            : <><strong className="text-white">{title}</strong> hit its minimum, so it&rsquo;s going ahead and your place is confirmed. More people can still join and the price keeps dropping. No free cancelling from here.</>}
         </p>
 
         {/* Price card */}

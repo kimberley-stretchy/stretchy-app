@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import "./globals.css";
 import CookieNotice from "@/components/CookieNotice";
 import AuthReturn from "@/components/AuthReturn";
@@ -15,7 +16,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Stretchy — A Social Movement",
   description:
-    "Community yoga across Auckland with people-powered pricing: every session shows the most you'll pay, and the price drops for everyone as more people join. Then a Social Stretch after.",
+    "Community yoga across Auckland with people-powered pricing: every session shows the most you'll pay, and " + (alwaysOnNow() ? "once we’ve covered our session costs, the price drops for everyone" : "the price drops for everyone as more people join") + ". Then a Social Stretch after.",
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://www.stretchyyoga.co.nz"),
   openGraph: {
     title: "Stretchy — A Social Movement",

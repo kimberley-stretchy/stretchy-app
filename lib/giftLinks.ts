@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { alwaysOn } from "@/lib/alwaysOn";
 import { phase, formatDay, formatTime } from "@/lib/sessionTimes";
 import { roomLabel } from "@/lib/places";
 
@@ -69,6 +70,6 @@ export async function giftSessions(admin: SupabaseClient, until: string): Promis
       time: formatTime(s.starts_at),
       place: String(s.title).split("|")[0].split(" - ")[0].trim(),
       venue: (s.location_name as string | null)?.trim() || null,
-      room: roomLabel(held[s.id] ?? 0, s.min_attendees, s.max_attendees, s.state === "confirmed"),
+      room: roomLabel(held[s.id] ?? 0, s.min_attendees, s.max_attendees, s.state === "confirmed" || alwaysOn(s.starts_at)),
     }));
 }

@@ -3,6 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import SMark from "@/components/SMark";
+import { alwaysOnNow } from "@/lib/alwaysOn";
+
+// Until the end of Feb 2027 every session goes ahead (lib/alwaysOn.ts).
+const AO = alwaysOnNow();
 
 const SOCIAL_LINKS = [
   {
@@ -45,11 +49,13 @@ const FAQS = [
   },
   {
     q: "How does the price drop?",
-    a: "Every session shows a max price, the most you'll pay. Once enough people are in, it's on, and everyone who joins after makes it cheaper for the whole room, right up to 30 minutes before.",
+    a: AO
+      ? "Every session shows a max price, the most you'll pay. Once we've covered our session costs, everyone who joins makes it cheaper for the whole room, right up to 30 minutes before."
+      : "Every session shows a max price, the most you'll pay. Once enough people are in, it's on, and everyone who joins after makes it cheaper for the whole room, right up to 30 minutes before.",
   },
   {
-    q: "What happens if the minimum isn't met?",
-    a: "It's called off at 36 hours before and you pay nothing.",
+    q: AO ? "What if a session doesn't have many people?" : "What happens if the minimum isn't met?",
+    a: AO ? "Until the end of February 2027, it goes ahead anyway. You'll never pay more than the max price shown." : "It's called off at 36 hours before and you pay nothing.",
   },
   {
     q: "Can I cancel my hold?",

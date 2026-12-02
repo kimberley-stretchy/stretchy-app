@@ -2,13 +2,18 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import SMark from "@/components/SMark";
+import { alwaysOnNow } from "@/lib/alwaysOn";
+
+// Until the end of Feb 2027 every session goes ahead whatever the numbers
+// (lib/alwaysOn.ts): those answers swap in. The usual answers stay for after.
+const AO = alwaysOnNow();
 import { fullRoomRange, regularSessions, type RegularSession } from "@/lib/searchPricing";
 
 // Prices per session come from the live sessions, refreshed hourly.
 export const revalidate = 3600;
 
 const DESC =
-  "How much Stretchy costs, how people-powered pricing works, and how payment, cancelling and the Social Stretch work. Every price shown is the most you'll pay, and it drops as more people join.";
+  "How much Stretchy costs, how people-powered pricing works, and how payment, cancelling and the Social Stretch work. Every price shown is the most you'll pay" + (AO ? ", and it drops for everyone once we've covered our session costs." : ", and it drops as more people join.");
 
 export const metadata: Metadata = {
   title: "FAQ: pricing, booking & people-powered pricing — Stretchy Yoga",
@@ -26,15 +31,15 @@ const link = "text-ink font-bold underline";
 const PRICING_FAQS: Faq[] = [
   {
     q: "How much does a Stretchy session cost?",
-    a: "Every session shows the most you'll pay: never more than that price per person. It's a maximum, not a starting price. Once a session has enough people to go ahead, every extra person makes it cheaper for the whole room, including the people already holding a place. The price for each regular Stretchy is below.",
+    a: "Every session shows the most you'll pay: never more than that price per person. It's a maximum, not a starting price. " + (AO ? "Once we've covered our session costs" : "Once a session has enough people to go ahead") + ", every extra person makes it cheaper for the whole room, including the people already holding a place. The price for each regular Stretchy is below.",
   },
   {
     q: "What is people-powered pricing?",
-    a: "It's how every Stretchy is priced. Each session has its costs (the teacher, the venue and the Good Energy Manager) and a minimum number of people. Once enough people are in, it's going ahead, and the price drops for everyone with each extra person who joins. You might also hear it called participation pricing or social pricing: the more people take part, the better it is for all.",
+    a: "It's how every Stretchy is priced. Each session has its costs (the teacher, the venue and the Good Energy Manager) and a minimum number of people. " + (AO ? "Once enough people are in to cover those costs, the price drops for everyone with each extra person who joins." : "Once enough people are in, it's going ahead, and the price drops for everyone with each extra person who joins.") + " You might also hear it called participation pricing or social pricing: the more people take part, the better it is for all.",
   },
   {
     q: "Is people-powered pricing the same as dynamic pricing?",
-    a: "It's dynamic, but it only goes one way. Dynamic or surge pricing usually goes up when demand is high. People-powered pricing does the opposite: the price can only drop as more people join, and you're never charged more than the price you saw when you held your place.",
+    a: "It's dynamic, but it only goes one way. Dynamic or surge pricing usually goes up when demand is high. People-powered pricing does the opposite: " + (AO ? "once we've covered our session costs, " : "") + "the price can only drop as more people join, and you're never charged more than the price you saw when you held your place.",
   },
 ];
 
@@ -70,7 +75,7 @@ function sessionFaq(s: RegularSession): Faq {
 const FAQS: Faq[] = [
   {
     q: "How does Stretchy's pricing actually work?",
-    a: "Every Stretchy needs a certain number of people to go ahead. Once we've got them, it's on, and everyone who joins after makes it cheaper for the whole room, including the people already holding a place. You're always shown the most you'll pay.",
+    a: (AO ? "Until the end of February 2027, every Stretchy goes ahead whatever the numbers. Once we've covered our session costs, everyone who joins" : "Every Stretchy needs a certain number of people to go ahead. Once we've got them, it's on, and everyone who joins after") + " makes it cheaper for the whole room, including the people already holding a place. You're always shown the most you'll pay.",
   },
   {
     q: "When do I get charged?",
@@ -84,10 +89,9 @@ const FAQS: Faq[] = [
     q: "Can I still join after 36 hours?",
     a: "Yes, up to 30 minutes before, if there's room. It's already going ahead, so there's no free cancelling once you join.",
   },
-  {
-    q: "What if a session doesn't reach its minimum?",
-    a: "It's called off at 36 hours before and you pay nothing.",
-  },
+  AO
+    ? { q: "What if a session doesn't have many people?", a: "Until the end of February 2027, it goes ahead anyway. You'll never pay more than the max price shown." }
+    : { q: "What if a session doesn't reach its minimum?", a: "It's called off at 36 hours before and you pay nothing." },
   {
     q: "Why is there a pending amount on my bank?",
     a: "Once a session is going ahead (36 hours before), we place a temporary hold for the most you'll pay. It isn't a payment and the unused part drops off on its own. You're only charged the final price, 30 minutes before.",

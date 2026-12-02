@@ -1,5 +1,6 @@
 "use client";
 
+import { alwaysOn } from "@/lib/alwaysOn";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Link from "next/link";
@@ -273,6 +274,7 @@ export default function SessionDetailPage() {
           sessionTitle={session.title}
           accessToken={accessToken}
           late={!sessionStatus(session).before36}
+          ao={alwaysOn(session.starts_at)}
           onClose={() => setShowHoldModal(false)}
         />
       )}

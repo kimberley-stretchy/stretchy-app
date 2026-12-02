@@ -47,7 +47,7 @@ export default function PriceBox({
         <span className="text-ink">{label}</span>
         <span className="whitespace-nowrap">{max} max</span>
       </div>
-      <div role="img" aria-label={`${held} of ${max} places held, goes ahead at ${min}`}>
+      <div role="img" aria-label={`${held} of ${max} places held, minimum ${min}`}>
         <CapacityPips min={min} max={max} held={held} accent={accent} showMinLine />
       </div>
       <PriceEnds
