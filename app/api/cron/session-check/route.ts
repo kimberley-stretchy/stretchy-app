@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { sendPushToUsers } from "@/lib/push-server";
 import { sendAttendeeBatch, APP_URL } from "@/lib/stretchy-email";
 import { runBuddyMatching, clearFinishedBuddies } from "@/lib/buddy";
+import { alwaysOn } from "@/lib/alwaysOn";
 import { nudgeUnclaimed, expireCalledOff, clearFinishedShouts } from "@/lib/shoutCancel";
 import Stripe from "stripe";
 import { notifyHostRecruit, notifyHQ } from "@/lib/notifyLifecycle";
@@ -70,11 +71,18 @@ function hoursFromNow(now: Date, h: number): string {
 // Which of these sessions HQ has pressed "Keep alive" on. Read separately and
 // tolerantly: if the keep_alive_at column hasn't been added yet, this is simply
 // "none" rather than breaking the whole run.
+//
+// Until the end of Feb 2027 every session counts as kept alive (lib/alwaysOn.ts):
+// confirmed at 36 hrs out whatever the numbers, with no "so close" nudge and no
+// HQ "your call" alert.
 async function keptAliveIds(admin: ReturnType<typeof getAdmin>, ids: string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
+  const out = new Set<string>();
+  const { data: times } = await admin.from("sessions").select("id, starts_at").in("id", ids);
+  for (const r of times ?? []) if (alwaysOn(r.starts_at as string)) out.add(r.id as string);
   const { data, error } = await admin.from("sessions").select("id").in("id", ids).not("keep_alive_at", "is", null);
-  if (error) return new Set();
-  return new Set((data ?? []).map((r) => r.id as string));
+  if (!error) for (const r of data ?? []) out.add(r.id as string);
+  return out;
 }
 
 export async function GET(request: NextRequest) {

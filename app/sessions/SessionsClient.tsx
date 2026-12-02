@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { alwaysOn } from "@/lib/alwaysOn";
 import Link from "next/link";
 import SMark from "@/components/SMark";
 import HowToStretchy from "@/components/HowToStretchy";
@@ -43,7 +44,8 @@ type DBSession = {
 // Same label language as the homepage cards (lib/places.ts → roomLabel).
 function getStatus(s: DBSession) {
   const holds = s.current_holds || 0;
-  const confirmed = s.state === "confirmed";
+  // Confirmed, or always going ahead (lib/alwaysOn.ts, until end of Feb 2027).
+  const confirmed = s.state === "confirmed" || alwaysOn(s.starts_at);
   const short = holds < s.min_attendees;
   return {
     label: roomLabel(holds, s.min_attendees, s.max_attendees, confirmed).toUpperCase(),
@@ -66,7 +68,8 @@ function SessionCard({ s }: { s: DBSession }) {
   const startDate = new Date(s.starts_at);
   const dayStr    = startDate.toLocaleDateString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "short", day: "numeric", month: "short" }).toUpperCase();
   const timeStr   = startDate.toLocaleTimeString("en-NZ", { timeZone: "Pacific/Auckland", hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
-  const confirmed = s.state === "confirmed";
+  // Confirmed, or always going ahead (lib/alwaysOn.ts, until end of Feb 2027).
+  const confirmed = s.state === "confirmed" || alwaysOn(s.starts_at);
 
   return (
     <Link href={`/sessions/${s.id}`} className="block group">

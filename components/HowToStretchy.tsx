@@ -1,11 +1,12 @@
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
+import { alwaysOnNow, AO_STEPS } from "@/lib/alwaysOn";
 
 // ─── HOW TO STRETCHY ─────────────────────────────────────────────────────────
 // Shared yellow explanation card (What's on). The same five steps and
 // cancelling line as the homepage's "How it works" band — if one changes, change
 // both. Words follow STRETCHY_WORDS.md.
 
-const STEPS = [
+const USUAL_STEPS = [
   { n: "01", title: "Hold your place.", body: "We save your card and show you the most you’ll pay." },
   {
     n: "02",
@@ -24,6 +25,11 @@ const STEPS = [
     body: "Your teacher guides the practice, our Good Energy Managers bring the vibes. Then coffee after, pay your own way.",
   },
 ];
+
+// Until the end of Feb 2027 every session goes ahead (lib/alwaysOn.ts): the
+// four always-going-ahead steps. The usual five come back after that.
+const AO_TITLES = ["Hold your place.", "36 hours out: going ahead, still room to join.", "30 mins out: final price charged.", "Move, then the Social Stretch."];
+const STEPS = alwaysOnNow() ? AO_STEPS.map((st, i) => ({ n: st.n, title: AO_TITLES[i], body: st.body })) : USUAL_STEPS;
 
 export default function HowToStretchy() {
   return (

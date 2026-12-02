@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { alwaysOn } from "@/lib/alwaysOn";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildIcsContent, googleCalendarUrl, type CalendarEvent } from "@/lib/calendar";
 import { REPLY_TO, HQ_EMAIL, page, box, label, button, h1, msg, row } from "@/lib/stretchy-email";
@@ -49,8 +50,9 @@ export function venuePart(s: SessionRow, which: Which) {
       which === "venue"
         ? `Stretchy session: ${s.title}${s.description ? ` (${s.description})` : ""}.`
         : `The group heads to you after ${s.title} for the Social Stretch.`,
-      `${s.min_attendees} people needed for it to go ahead, ${s.max_attendees} at most.`,
-      "Stretchy confirms 36 hours before, either way.",
+      ...(alwaysOn(s.starts_at)
+        ? [`Going ahead, ${s.max_attendees} people at most.`, "Stretchy confirms numbers 36 hours before."]
+        : [`${s.min_attendees} people needed for it to go ahead, ${s.max_attendees} at most.`, "Stretchy confirms 36 hours before, either way."]),
       "Questions: kimberley@stretchyyoga.co.nz",
     ].join("\n"),
     uid: `${s.id}-${which}`,

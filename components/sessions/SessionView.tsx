@@ -5,6 +5,7 @@ import { calculatePrice, formatPrice, maxPriceToPromise, priceRightNow } from "@
 import { sessionTimes } from "@/lib/sessionTimes";
 import { styleAndLevel, suburbOf } from "@/lib/sessionDisplay";
 import { moreToGoAhead, inAndRoom, untilPriceDrops } from "@/lib/places";
+import { alwaysOn, AO_FREE, AO_ROOM, AO_ROOM_NOW } from "@/lib/alwaysOn";
 import { locationTheme } from "@/lib/locationColours";
 
 // The session page, top to bottom (COPY_REFRESH_HANDOVER.md section 4): title,
@@ -58,8 +59,10 @@ export default function SessionView({
   const t = sessionTimes(s, now);
   const before36 = t.phase === "before36";
   const joiningClosed = t.phase === "after2";
-  // "Going ahead ✓" is only said once the session is actually confirmed.
-  const goingAhead = s.state === "confirmed" || s.state === "locked";
+  // "Going ahead ✓" is only said once the session is actually confirmed, or
+  // while every session goes ahead whatever the numbers (lib/alwaysOn.ts).
+  const ao = alwaysOn(s.starts_at);
+  const goingAhead = s.state === "confirmed" || s.state === "locked" || ao;
   const full = holds >= s.max_attendees;
 
   const openingPrice = calculatePrice(s.cost_base, s.revenue_target, s.min_attendees);
@@ -70,6 +73,7 @@ export default function SessionView({
   const dropsLine = goingAhead && !full ? untilPriceDrops(holds, s.min_attendees) : null;
   const roomLine = dropsLine
     ? `Going ahead ✓ · ${dropsLine}`
+    : ao ? (full ? "Going ahead ✓ · full" : "Going ahead ✓ · still room to join")
     : before36 ? moreToGoAhead(holds, s.min_attendees) ?? inAndRoom(holds) : full ? `${holds} in · full` : inAndRoom(holds);
 
   const { style, level } = styleAndLevel(s.description, s.movement_type);
@@ -134,12 +138,12 @@ export default function SessionView({
                   {
                     label: "Up to 36 hrs out",
                     bold: "Free to cancel",
-                    grey: `If we get ${s.min_attendees} people, we’re on. Not enough people? You pay nothing.`,
+                    grey: ao ? AO_FREE : `If we get ${s.min_attendees} people, we’re on. Not enough people? You pay nothing.`,
                   },
                   {
                     label: "36 hrs → 30 mins out",
                     bold: "Still room to join",
-                    grey: "More people can join and the price keeps dropping. No free cancelling from here.",
+                    grey: ao ? AO_ROOM : "More people can join and the price keeps dropping. No free cancelling from here.",
                   },
                   { label: "30 mins out", bold: "Final price charged", grey: `Never more than ${formatPrice(openingPrice)}.` },
                 ]
@@ -154,7 +158,7 @@ export default function SessionView({
                     : {
                         label: "36 hrs → 30 mins out",
                         bold: "Still room to join, right now",
-                        grey: "Join now and you’re in straight away. The price keeps dropping.",
+                        grey: ao ? AO_ROOM_NOW : "Join now and you’re in straight away. The price keeps dropping.",
                       },
                   {
                     label: "30 mins out",

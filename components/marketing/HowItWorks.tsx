@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import type React from "react";
 import { calculatePrice, formatPrice } from "@/lib/pricing";
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
+import { alwaysOnNow, AO_STEPS, AO_HOW_INTRO } from "@/lib/alwaysOn";
 
 // The five beats, in the same words used on session pages, emails and the
 // Terms (STRETCHY_WORDS.md). COPY_REFRESH_HANDOVER.md section 2.
 export type LastSession = { title: string; startsAt: string; people: number; finalPrice: number; maxPrice: number };
 
-const CARDS: { n: string; timing: string; title: string; body: string; cta?: string; simulator?: boolean; lastTime?: boolean }[] = [
+const USUAL_CARDS: { n: string; timing: string; title: string; body: string; cta?: string; simulator?: boolean; lastTime?: boolean }[] = [
   {
     n: "01",
     timing: "NOW",
@@ -43,6 +45,13 @@ const CARDS: { n: string; timing: string; title: string; body: string; cta?: str
     body: "Your teacher guides the practice, our Good Energy Managers bring the vibes. Then coffee after, pay your own way.",
   },
 ];
+
+// Until the end of Feb 2027 every session goes ahead (lib/alwaysOn.ts): four
+// steps, the old 02 and 03 combined. The usual five come back after that.
+type Card = (typeof USUAL_CARDS)[number];
+const CARDS: Card[] = alwaysOnNow()
+  ? AO_STEPS.map((c, i) => ({ ...c, cta: i === 0 ? USUAL_CARDS[0].cta : undefined, simulator: i === 1, lastTime: i === 2 }))
+  : USUAL_CARDS;
 
 function StepLabel({ n, timing }: { n: string; timing: string }) {
   return (
@@ -132,11 +141,11 @@ export default function HowItWorks({
           The more we move together, the better it gets for all.
         </h2>
         <p className="m-0 text-sm lg:text-[15px] leading-[1.55] font-bold">
-          Every Stretchy needs a certain number of people to go ahead. Once we&rsquo;ve got them, it&rsquo;s on, and everyone who joins after makes it cheaper for the whole room. (Yes, people-powered pricing.)
+          {alwaysOnNow() ? AO_HOW_INTRO : <>Every Stretchy needs a certain number of people to go ahead. Once we&rsquo;ve got them, it&rsquo;s on, and everyone who joins after makes it cheaper for the whole room. (Yes, people-powered pricing.)</>}
         </p>
       </div>
 
-      <div className="flex flex-col gap-[9px] lg:grid lg:grid-cols-[repeat(5,minmax(0,1fr))] lg:gap-[14px] lg:items-stretch">
+      <div className="flex flex-col gap-[9px] lg:grid lg:grid-cols-[repeat(var(--steps),minmax(0,1fr))] lg:gap-[14px] lg:items-stretch" style={{ ["--steps" as string]: CARDS.length } as React.CSSProperties}>
         {CARDS.map((c) => (
           <div
             key={c.n}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { alwaysOn } from "@/lib/alwaysOn";
 import Image from "next/image";
 import { calculatePrice, formatPrice, maxPriceToPromise, priceRightNow } from "@/lib/pricing";
 import CapacityPips from "@/components/CapacityPips";
@@ -64,7 +65,8 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
   const holds = s.current_holds ?? 0;
   // "Going ahead ✓" only once the session is actually confirmed (36 hrs out,
   // or HQ kept it alive) — reaching the minimum earlier isn't a promise yet.
-  const confirmed = s.state === "confirmed";
+  // …or while every session goes ahead whatever the numbers (lib/alwaysOn.ts).
+  const confirmed = s.state === "confirmed" || alwaysOn(s.starts_at);
   const label = roomLabel(holds, s.min_attendees, s.max_attendees, confirmed).toUpperCase();
   // The photo pill stays short; the long "…then the price drops" line sits above the dots.
   const underMin = confirmed && holds < s.min_attendees;

@@ -21,6 +21,7 @@ import { venueLine, meetLine } from "@/lib/sessionDisplay";
 import { generalShareMessage } from "@/lib/shareMessage";
 import { SHOUT_LIVE, shoutPath, claimPath, againPath } from "@/lib/shoutWords";
 import { sessionShareMessage } from "@/lib/shareMessage";
+import { alwaysOn, AO_FREE, AO_ROOM, AO_ROOM_NOW } from "@/lib/alwaysOn";
 import { placeCount, yourPlaces, youOrCrew, bringNote, moreToGoAhead, inAndRoom, untilPriceDrops } from "@/lib/places";
 
 const MONO = "'JetBrains Mono',ui-monospace,Menlo,monospace";
@@ -81,8 +82,10 @@ function context(p: AttendeeEmailPayload) {
   const hasNumbers = p.costBase != null && p.revenueTarget != null && min > 0 && max > 0;
   const t = p.startsAt ? sessionTimes({ starts_at: p.startsAt, duration_mins: p.durationMins, state: p.sessionState }) : null;
   const before36 = t ? t.phase === "before36" : true;
-  // Confirmed (36 hrs out, or HQ kept it alive): it's going ahead, whatever the numbers.
-  const goingAhead = p.sessionState === "confirmed" || p.sessionState === "locked";
+  // Always going ahead (lib/alwaysOn.ts, until end of Feb 2027): it's going ahead whatever the numbers.
+  const ao = alwaysOn(p.startsAt);
+  // Confirmed (36 hrs out, or HQ kept it alive), or always going ahead: it's going ahead, whatever the numbers.
+  const goingAhead = p.sessionState === "confirmed" || p.sessionState === "locked" || ao;
   const opening = hasNumbers ? calculatePrice(p.costBase!, p.revenueTarget!, min) : null;
   const floor = hasNumbers ? calculatePrice(p.costBase!, p.revenueTarget!, max) : null;
   // The most this person can pay: at-minimum price before 36 hrs out, current after.
@@ -92,7 +95,7 @@ function context(p: AttendeeEmailPayload) {
   // next to the cap once more than the minimum are in.
   const rightNow = hasNumbers ? priceRightNow(p.costBase!, p.revenueTarget!, min, held) : null;
   return {
-    n, min, max, held, hasNumbers, t, before36, goingAhead, opening, floor, maxNow, rightNow,
+    n, min, max, held, hasNumbers, t, before36, ao, goingAhead, opening, floor, maxNow, rightNow,
     sessionUrl: id ? `${APP_URL}/sessions/${id}` : `${APP_URL}/sessions`,
     manageUrl: id ? `${APP_URL}/hold/${id}` : `${APP_URL}/sessions`,
     shareUrl: id ? `${APP_URL}/hold/${id}?share=1` : `${APP_URL}/sessions`,
@@ -368,10 +371,11 @@ function priceNowRow(c: Ctx): Row | null {
     ? { label: "Price now", bold: `${money(c.maxNow)} max per person`, second: `${room}.${drop}` }
     : { label: "Price now", bold: `${money(totalCents / 100)} max for your ${c.n} places`, second: `${money(c.maxNow)} max per person. ${room}.${drop}` };
 }
-const ROW_FREE = (c: Ctx): Row => ({ label: "Up to 36 hrs out", bold: "Free to cancel", second: `If we get ${c.min} people, we’re on. Not enough people? You pay nothing.` });
-const ROW_ROOM: Row = { label: "36 hrs → 30 mins out", bold: "Still room to join", second: "More people can join and the price keeps dropping. No free cancelling from here." };
+// Always going ahead (lib/alwaysOn.ts) swaps in its own words; the usual words stay for after.
+const ROW_FREE = (c: Ctx): Row => ({ label: "Up to 36 hrs out", bold: "Free to cancel", second: c.ao ? AO_FREE : `If we get ${c.min} people, we’re on. Not enough people? You pay nothing.` });
+const ROW_ROOM = (c: Ctx): Row => ({ label: "36 hrs → 30 mins out", bold: "Still room to join", second: c.ao ? AO_ROOM : "More people can join and the price keeps dropping. No free cancelling from here." });
 const ROW_FINAL = (c: Ctx, tail = ""): Row => ({ label: "30 mins out", bold: "Final price charged", second: `${c.opening != null ? `Never more than ${money(c.before36 ? c.opening : c.maxNow ?? c.opening)}.` : "Never more than the max price shown."}${tail}` });
-const ROW_ROOM_NOW: Row = { label: "36 hrs → 30 mins out", bold: "Still room to join, right now", second: "Join now and you’re in straight away. The price keeps dropping." };
+const ROW_ROOM_NOW = (c: Ctx): Row => ({ label: "36 hrs → 30 mins out", bold: "Still room to join, right now", second: c.ao ? AO_ROOM_NOW : "Join now and you’re in straight away. The price keeps dropping." });
 const ROW_FINAL_LATE = (c: Ctx): Row => ({ label: "30 mins out", bold: "Final price charged", second: `Joining closes.${c.maxNow != null ? ` Never more than ${money(c.maxNow)}.` : ""}` });
 // Option C: nothing is held when you book; the hold goes on at 36 hrs out.
 const PENDING = " Nothing is held on your card until it’s going ahead.";
@@ -389,7 +393,9 @@ function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
     ${intro(sc, p, late
       ? [`<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> This one’s already going ahead, so you’re in straight away.`]
       : [
-          c.min > 0 && c.held >= c.min
+          c.ao
+            ? `<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> <strong>It’s going ahead</strong>, so ${places} ${c.n === 1 ? "is" : "are"} held. Nothing’s charged yet, and it’s free to cancel up to 36 hours out.`
+            : c.min > 0 && c.held >= c.min
             ? `<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> We’ve hit the minimum of ${c.min} people, so it’s on track to go ahead. ${places.charAt(0).toUpperCase() + places.slice(1)} ${c.n === 1 ? "is" : "are"} held and <strong>we’ll confirm 36 hours out</strong>. Nothing’s charged yet.`
             : `<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> We haven’t hit the minimum number of people yet, so ${places} ${c.n === 1 ? "is" : "are"} held and <strong>we’ll confirm 36 hours out</strong>. Nothing’s charged yet.`,
         ])}
@@ -397,8 +403,8 @@ function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
     ${whoCard(sc, p, c)}
     ${outlineButton(sc, c.manageUrl, "Manage my booking")}
     ${greyRows(sc, late
-      ? [{ label: "Up to 36 hrs out", bold: "Going ahead ✓", second: "Free cancelling has closed." }, ROW_ROOM_NOW, ROW_FINAL_LATE(c)]
-      : [ROW_FREE(c), ROW_ROOM, ROW_FINAL(c, PENDING)])}
+      ? [{ label: "Up to 36 hrs out", bold: "Going ahead ✓", second: "Free cancelling has closed." }, ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)]
+      : [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c, c.ao ? " Nothing is held on your card until 36 hours out." : PENDING)])}
     ${links(sc)}
   `);
   return { subject, html };
@@ -430,7 +436,7 @@ function soClose(p: AttendeeEmailPayload, c: Ctx) {
     ${price(sc)}
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
     <div style="height:6px;"></div>
-    ${greyRows(sc, [ROW_FREE(c), ROW_ROOM, ROW_FINAL(c)])}
+    ${greyRows(sc, [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c)])}
     ${links(sc)}
   `);
   return { subject, html };
@@ -446,7 +452,7 @@ function goingAhead(p: AttendeeEmailPayload, c: Ctx) {
     ${dayBox(sc, p, c)}
     ${outlineButton(sc, c.manageUrl, "Manage my booking")}
     ${!p.isComp && c.maxNow != null ? priceBlock(sc, { big: money(c.maxNow), caption: "max per person · incl. GST", leftLabel: inAndRoom(c.held), c, endPrices: true }) : ""}
-    ${p.isComp ? "" : greyRows(sc, [ROW_ROOM, { label: "30 mins out", bold: "Final price charged", second: c.maxNow != null ? `Never more than ${money(c.maxNow)}.` : null }])}
+    ${p.isComp ? "" : greyRows(sc, [ROW_ROOM(c), { label: "30 mins out", bold: "Final price charged", second: c.maxNow != null ? `Never more than ${money(c.maxNow)}.` : null }])}
     ${whoCard(sc, p, c)}
     ${links(sc)}
   `);
@@ -462,7 +468,7 @@ function stillRoom(p: AttendeeEmailPayload, c: Ctx) {
     ${c.maxNow != null ? priceBlock(sc, { big: money(c.maxNow), caption: "max per person · incl. GST", leftLabel: inAndRoom(c.held), c, endPrices: true }) : ""}
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
     <div style="height:6px;"></div>
-    ${greyRows(sc, [ROW_ROOM_NOW, ROW_FINAL_LATE(c)])}
+    ${greyRows(sc, [ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)])}
     ${links(sc)}
   `);
   return { subject: `${subjectDate(p.startsAt)}It’s going ahead — ${p.sessionTitle}. Still room 🎉`, html };

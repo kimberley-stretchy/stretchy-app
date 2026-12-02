@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 import { calculatePrice } from "@/lib/pricing";
 
 // How a session's price is described to search engines and AI tools (Google,
@@ -21,7 +22,7 @@ export function priceRange(s: PricedSession) {
 /** "Never more than $21.83 per person (NZD, incl. GST). The price drops as more people join, down to $10.92 each with a full room of 26." */
 export function priceSentence(s: PricedSession): string {
   const { max, full } = priceRange(s);
-  return `Never more than ${money(max)} per person (NZD, incl. GST). The price drops as more people join, down to ${money(full)} each with a full room of ${s.max_attendees}.`;
+  return `Never more than ${money(max)} per person (NZD, incl. GST). ${alwaysOnNow() ? "Once we’ve covered our session costs, the price drops for everyone" : "The price drops as more people join"}, down to ${money(full)} each with a full room of ${s.max_attendees}.`;
 }
 
 /** schema.org offer: a price range, never a single "from" price. */

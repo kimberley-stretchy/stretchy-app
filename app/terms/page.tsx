@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import SMark from "@/components/SMark";
+import { alwaysOnNow } from "@/lib/alwaysOn";
 
 export default function TermsPage() {
+  // Until the end of Feb 2027 every session goes ahead whatever the numbers
+  // (lib/alwaysOn.ts). The usual wording comes back after that.
+  const ao = alwaysOnNow();
   return (
     <main className="min-h-screen bg-cream pb-20">
       <nav className="flex items-center justify-between px-4 py-4 max-w-lg mx-auto">
@@ -17,13 +21,13 @@ export default function TermsPage() {
           <h1 className="font-display font-bold text-ink mb-1" style={{ fontSize: "36px", letterSpacing: "-0.03em" }}>
             Terms &amp; conditions
           </h1>
-          <p className="font-mono text-xs text-muted uppercase tracking-widest">Last updated November 2026</p>
+          <p className="font-mono text-xs text-muted uppercase tracking-widest">Last updated December 2026</p>
         </div>
 
         <div className="bg-white rounded-card border-2 border-ink p-5 space-y-4 text-sm text-ink leading-relaxed">
           <div>
             <h2 className="font-bold mb-2">The short version</h2>
-            <p className="text-muted">Stretchy connects people who want to move with people who teach. You hold a place, the price drops as the room fills, and everyone pays the same final price, charged 30 minutes before the session. If a session doesn&rsquo;t reach its minimum by 36 hours before, it&rsquo;s called off and you pay nothing.</p>
+            <p className="text-muted">Stretchy connects people who want to move with people who teach. You hold a place, and everyone pays the same final price, charged 30 minutes before the session. {ao ? <>Until the end of February 2027, every session goes ahead whatever the numbers. Once we&rsquo;ve covered our session costs, the price drops for everyone.</> : <>The price drops as the room fills. If a session doesn&rsquo;t reach its minimum by 36 hours before, it&rsquo;s called off and you pay nothing.</>}</p>
           </div>
 
           {/* Every "Cancellation policy ↗" link on the site and in emails lands here.
@@ -36,9 +40,11 @@ export default function TermsPage() {
             <ol className="text-muted space-y-1.5 list-decimal pl-5">
               <li><strong className="text-ink">Hold your place.</strong> We save your card and show you the most you&rsquo;ll pay. Nothing is held or charged yet.</li>
               <li><strong className="text-ink">Up to 36 hours before: free to cancel.</strong> No charge, no questions.</li>
-              <li><strong className="text-ink">36 hours before: going ahead, or not.</strong> If we have the minimum number of people, we&rsquo;re on. If not, it&rsquo;s called off and you pay nothing. Free cancelling ends here.</li>
+              {ao
+                ? <li><strong className="text-ink">36 hours before: going ahead.</strong> Until the end of February 2027, every session goes ahead whatever the numbers. Free cancelling ends here.</li>
+                : <li><strong className="text-ink">36 hours before: going ahead, or not.</strong> If we have the minimum number of people, we&rsquo;re on. If not, it&rsquo;s called off and you pay nothing. Free cancelling ends here.</li>}
               <li><strong className="text-ink">36 hours before: we confirm your card.</strong> If it&rsquo;s going ahead, we place a hold on your card for the most you&rsquo;ll pay, so your bank may show a pending amount until the final price is charged. That&rsquo;s a hold, not a payment. If it doesn&rsquo;t go through, we&rsquo;ll email you. If we still don&rsquo;t have a working card 12 hours before, your place goes back to the group.</li>
-              <li><strong className="text-ink">36 hours to 30 minutes before: still room to join.</strong> More people can join and the price keeps dropping for everyone. If you join in this window, it&rsquo;s already going ahead, so there&rsquo;s no free cancelling.</li>
+              <li><strong className="text-ink">36 hours to 30 minutes before: still room to join.</strong> {ao ? <>More people can join. Once we&rsquo;ve covered our session costs, the price drops for everyone.</> : <>More people can join and the price keeps dropping for everyone.</>} If you join in this window, it&rsquo;s already going ahead, so there&rsquo;s no free cancelling.</li>
               <li><strong className="text-ink">30 minutes before: final price charged.</strong> Joining closes and we charge your card the final price. It&rsquo;s never more than the max price shown. You&rsquo;ll get a receipt.</li>
               <li><strong className="text-ink">Can&rsquo;t make it after 36 hours?</strong> The price stands. We don&rsquo;t refund change-of-mind cancellations after this point, because by then we&rsquo;ve committed to your teacher, your GEM and your venue. That&rsquo;s what keeps the pricing fair for everyone who shows up. (This doesn&rsquo;t affect your legal rights. See below.)</li>
               <li><strong className="text-ink">If we cancel, you don&rsquo;t pay.</strong> If you&rsquo;ve already been charged, we refund you in full, back to the card you paid with.</li>

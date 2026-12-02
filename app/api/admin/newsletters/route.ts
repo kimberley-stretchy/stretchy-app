@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { alwaysOn } from "@/lib/alwaysOn";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/adminAuth";
 import { calculatePrice } from "@/lib/pricing";
@@ -66,7 +67,8 @@ async function upcomingSessions(admin: ReturnType<typeof getAdmin>): Promise<New
       going,
       min: s.min_attendees,
       price: `$${price.toFixed(2)}`,
-      confirmed: s.state === "confirmed" || s.state === "locked" || going >= s.min_attendees,
+      // Always going ahead (lib/alwaysOn.ts) counts as going ahead.
+      confirmed: s.state === "confirmed" || s.state === "locked" || going >= s.min_attendees || alwaysOn(s.starts_at),
       // carry the id for selection (not part of NewsletterSession render)
       ...( { id: s.id } as object ),
     } as NewsletterSession & { id: string };

@@ -10,6 +10,7 @@ import { googleCalendarUrl, downloadIcs, sessionCalendarEvent } from "@/lib/cale
 import { calculatePrice, formatPrice, maxPriceToPromise, priceRightNow, priceHasDropped } from "@/lib/pricing";
 import { sessionTimes } from "@/lib/sessionTimes";
 import { styleAndLevel, venueLine, meetLine } from "@/lib/sessionDisplay";
+import { alwaysOn } from "@/lib/alwaysOn";
 import { heldHeadline, priceRow, bringNote, moreToGoAhead, inAndRoom, untilPriceDrops } from "@/lib/places";
 import { locationTheme } from "@/lib/locationColours";
 import { useIsPhone, smsLink, whatsappLink } from "@/components/ShareRow";
@@ -104,13 +105,15 @@ export default function BookingView({
   const price = dropped
     ? { bold: capRow.bold, greyLead: `${capRow.greyLead ? `${capRow.greyLead} ` : ""}Current ${formatPrice(nowPrice)}${myQty > 1 ? " each" : ""}.` }
     : capRow;
-  const need = before36 ? moreToGoAhead(holds, session.min_attendees) : null;
-  // Confirmed (36 hrs out, or HQ kept it alive) but still under the minimum.
-  const goingAhead = session.state === "confirmed" || session.state === "locked";
+  // Always going ahead (lib/alwaysOn.ts): no "more to go ahead", it's on.
+  const ao = alwaysOn(session.starts_at);
+  const need = before36 && !ao ? moreToGoAhead(holds, session.min_attendees) : null;
+  // Confirmed (36 hrs out, or HQ kept it alive), or always going ahead, but still under the minimum.
+  const goingAhead = session.state === "confirmed" || session.state === "locked" || ao;
   const drops = goingAhead ? untilPriceDrops(holds, session.min_attendees) : null;
   const priceGrey = [
     price.greyLead,
-    drops ? `Going ahead ✓ · ${drops}.` : need ? `${need}.` : `${inAndRoom(holds)}.`,
+    drops ? `Going ahead ✓ · ${drops}.` : need ? `${need}.` : ao ? `Going ahead ✓ · ${inAndRoom(holds)}.` : `${inAndRoom(holds)}.`,
     holds < session.max_attendees ? `Drops to ${formatPrice(floorPrice)}${myQty > 1 ? " each" : ""} if all ${session.max_attendees} fill.` : null,
   ].filter(Boolean).join(" ");
 

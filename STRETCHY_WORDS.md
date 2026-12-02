@@ -2,6 +2,21 @@
 
 Use these words on every screen, email, push notification and error message. Final version agreed with Kimberley, 12 Oct 2026. Final charge moved from 2 hrs to 30 mins out, 18 Nov 2026.
 
+## Always going ahead (until end of February 2027)
+Agreed with Kimberley, 2 Dec 2026. Every session starting before 1 March 2027 goes ahead whatever the numbers (`lib/alwaysOn.ts`). The minimum still sets the price: once it's reached, our session costs are covered and the price drops for everyone. Everything below this section is the usual system, kept for when numbers are higher. It comes back on its own for sessions from 1 March 2027.
+
+| Step | Say |
+|---|---|
+| 01 · Now | **Hold your place.** "The most you'll ever pay. Free to cancel up to 36 hours out. Once we cover our session costs, the price starts to split between everyone." |
+| 02 · 36 hrs → 30 mins out | **Going ahead. Still room to join.** "No free cancelling from here. Once we've covered our session costs, watch the price drop as more people join. Move the price, move together." |
+| 03 · 30 mins out | **Final price charged.** "Joining closes and we charge your card the final price. The more who joined, the less it is. Never more than the max price shown." |
+| 04 · On the day | **Move, then the Social Stretch.** "Your teacher guides the practice, our Good Energy Managers bring the vibes. Then coffee after, pay your own way." |
+
+- Timing rows (session pages, emails): up to 36 hrs out "It's going ahead. Free to cancel up to 36 hours out." · 36 hrs → 30 mins out "More people can join. Once we've covered our session costs, the price drops for everyone. No free cancelling from here."
+- Price line: **"Once we've covered our session costs, the price drops for everyone."** Short: **"Drops once we've covered our session costs."**
+- Headcount: "Going ahead ✓ · 12 more people, then the price drops", never "10 more to go ahead". No "Not enough people? You pay nothing."
+- Don't say: "drops as more people join" on its own (used until 27 Nov 2026), "base costs", "minimum viable session", "paid for".
+
 ## The three moments
 - **Up to 36 hrs out:** Free to cancel. "If we get {min} people, we're on. Not enough people? You pay nothing."
 - **36 hrs → 30 mins out:** Still room to join. "More people can join and the price keeps dropping. No free cancelling from here."
