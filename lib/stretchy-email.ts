@@ -288,6 +288,8 @@ export interface AttendeeEmailPayload {
   shoutRole?: "giver" | "mate";
   /** Buddy intro: first names + Say hello lines (one for a pair, more for a small group). */
   buddies?: { name: string; hello?: string }[];
+  /** Buddy solo: their own Say hello line, to use in person. */
+  ownHello?: string;
   teacherName?: string;
   teacherStyle?: string;
   gemName?: string;

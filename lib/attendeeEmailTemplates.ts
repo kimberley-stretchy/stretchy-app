@@ -834,7 +834,7 @@ function buddyIntro(p: AttendeeEmailPayload, c: Ctx) {
   const buddies = p.buddies ?? [];
   const manage = p.sessionId ? `${APP_URL}/hold/${p.sessionId}` : `${APP_URL}/sessions`;
   const html = page("blue", (sc) => `
-    ${h1(sc, "Meet your Stretchy Buddy. 👋")}${hey(sc, esc(p.name))}${msg(sc, `${esc(p.sessionTitle)} is on. ${buddies.length > 1 ? "Your buddies are" : "Your buddy is"}`)}${card(sc, buddies.map((b, i) => `${display(sc, esc(b.name), 22, b.hello ? "0 0 12px" : "0", true)}${b.hello ? quote(sc, b.hello) : ""}`).join(`<div style="height:14px"></div>`))}${msg(sc, "👀 Look out for each other, then grab a ☕ at the Social Stretch.")}${pillRow(sc, [
+    ${h1(sc, "Meet your Stretchy Buddy. 👋")}${hey(sc, esc(p.name))}${msg(sc, `See you at ${esc(p.sessionTitle)}. ${buddies.length > 1 ? "Your buddies are" : "Your buddy is"}`)}${card(sc, buddies.map((b, i) => `${display(sc, esc(b.name), 22, b.hello ? "0 0 12px" : "0", true)}${b.hello ? quote(sc, b.hello) : ""}`).join(`<div style="height:14px"></div>`))}${msg(sc, "👀 Look out for each other, then grab a ☕ at the Social Stretch.")}${pillRow(sc, [
       { href: `${manage}?buddy=1`, text: "Change my hello" },
       { href: `${manage}?buddy=off`, text: "Turn off buddy" },
       { href: `mailto:hello@stretchyyoga.co.nz?subject=${encodeURIComponent("Stretchy Buddy: something's not right")}`, text: "Something not right?" },
@@ -844,12 +844,15 @@ function buddyIntro(p: AttendeeEmailPayload, c: Ctx) {
 }
 
 // 18 — Only one buddy-upper (at 36 hrs out). SOCIAL_BOOKING_BRIEF.md 6.
+// Wording: Kimberley, 2 Dec 2026 ("no digital buddies this week").
 function buddySolo(p: AttendeeEmailPayload, c: Ctx) {
   const manage = p.sessionId ? `${APP_URL}/hold/${p.sessionId}` : `${APP_URL}/sessions`;
+  const gem = p.gemName ? `${esc(p.gemName)}, your GEM` : "your GEM";
+  const teacher = p.teacherName ? `${esc(p.teacherName)}, your teacher` : "your teacher";
   const html = page("blue", (sc) => `
-    ${h1(sc, "Just you this time. 👋")}${hey(sc, esc(p.name))}${msg(sc, `${esc(p.sessionTitle)} is on. You're our only buddy-upper this time, so we'll pair you up next time.`)}${msg(sc, "If someone else switches on Buddy Me Up before joining closes, we'll match you up and let you know.")}${msg(sc, "👋 Say kia ora to your teacher and GEM. They'll look after you.")}${whoCard(sc, p, c, { extras: false })}${whiteButton(sc, manage, "Manage my booking", 10)}${pillRow(sc, [{ href: `${manage}?buddy=off`, text: "Turn off buddy" }], "0 0 4px")}${signOff(sc)}
+    ${h1(sc, "No digital buddies this week. 👋")}${hey(sc, esc(p.name))}${msg(sc, `See you at ${esc(p.sessionTitle)}. You're the only one on Buddy Me Up this time, so no digital buddies this week.`)}${msg(sc, `But turn up in person and there are plenty of people to say hi to in real life. When in doubt, find ${gem}, or ${teacher}. They'll help you meet people.`)}${p.ownHello ? `${msg(sc, "And use your hello in person too:")}${card(sc, quote(sc, p.ownHello))}` : ""}${msg(sc, "If someone else switches on Buddy Me Up before joining closes, we'll match you up and let you know. If not, give it another go next time.")}${whoCard(sc, p, c, { extras: false })}${whiteButton(sc, manage, "Manage my booking", 10)}${pillRow(sc, [{ href: `${manage}?buddy=off`, text: "Turn off buddy" }], "0 0 4px")}${signOff(sc)}
   `);
-  return { subject: "Buddy Me Up: just you this time", html };
+  return { subject: "Buddy Me Up: no digital buddies this week", html };
 }
 
 export function renderAttendeeEmail(type: AttendeeEmailType, p: AttendeeEmailPayload): { subject: string; html: string } {
