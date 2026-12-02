@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import type React from "react";
-import { calculatePrice, formatPrice } from "@/lib/pricing";
+import { formatPrice } from "@/lib/pricing";
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
 import { alwaysOnNow, AO_STEPS, AO_HOW_INTRO } from "@/lib/alwaysOn";
 
@@ -10,7 +9,7 @@ import { alwaysOnNow, AO_STEPS, AO_HOW_INTRO } from "@/lib/alwaysOn";
 // Terms (STRETCHY_WORDS.md). COPY_REFRESH_HANDOVER.md section 2.
 export type LastSession = { title: string; startsAt: string; people: number; finalPrice: number; maxPrice: number };
 
-const USUAL_CARDS: { n: string; timing: string; title: string; body: string; cta?: string; simulator?: boolean; lastTime?: boolean }[] = [
+const USUAL_CARDS: { n: string; timing: string; title: string; body: string; cta?: string; lastTime?: boolean }[] = [
   {
     n: "01",
     timing: "NOW",
@@ -29,7 +28,6 @@ const USUAL_CARDS: { n: string; timing: string; title: string; body: string; cta
     timing: "36 HRS → 30 MINS OUT",
     title: "Still room to join",
     body: "More people can join, and the price keeps dropping for everyone.",
-    simulator: true,
   },
   {
     n: "04",
@@ -50,7 +48,7 @@ const USUAL_CARDS: { n: string; timing: string; title: string; body: string; cta
 // steps, the old 02 and 03 combined. The usual five come back after that.
 type Card = (typeof USUAL_CARDS)[number];
 const CARDS: Card[] = alwaysOnNow()
-  ? AO_STEPS.map((c, i) => ({ ...c, cta: i === 0 ? USUAL_CARDS[0].cta : undefined, simulator: i === 1, lastTime: i === 2 }))
+  ? AO_STEPS.map((c, i) => ({ ...c, cta: i === 0 ? USUAL_CARDS[0].cta : undefined, lastTime: i === 2 }))
   : USUAL_CARDS;
 
 function StepLabel({ n, timing }: { n: string; timing: string }) {
@@ -59,40 +57,6 @@ function StepLabel({ n, timing }: { n: string; timing: string }) {
       <span className="font-mono text-[11px] lg:text-[12px] font-extrabold tracking-[0.12em]">{n}</span>
       <span className="w-[1.5px] h-[10px] lg:h-3 bg-[rgba(20,17,15,.4)] flex-shrink-0" />
       <span className="font-mono text-[11px] lg:text-[12px] font-extrabold tracking-[0.1em] whitespace-nowrap">{timing}</span>
-    </div>
-  );
-}
-
-// The interactive pricing simulator inside step 03 — a marketing illustration,
-// not a booking control. Reads its numbers from a real session's cost_base +
-// revenue_target + min/max (passed in as props) rather than hardcoding the
-// Herne Bay figures, so this stays accurate as sessions change.
-function PriceSimulator({ costBase, revenueTarget, minMats, maxMats }: { costBase: number; revenueTarget: number; minMats: number; maxMats: number }) {
-  const [mats, setMats] = useState(minMats);
-  const people = Math.max(mats, minMats);
-  const price = calculatePrice(costBase, revenueTarget, people);
-
-  return (
-    <div className="mt-auto pt-[14px] border-t-2 border-ink">
-      <div className="font-mono text-[22px] lg:text-[20px] font-extrabold tracking-[0.02em] leading-tight">
-        {formatPrice(price)} each <span className="opacity-60 whitespace-nowrap">/ {people} people</span>
-      </div>
-      <label htmlFor="how-it-works-sim" className="block text-[12px] font-bold mt-3">Slide to fill the room</label>
-      <input
-        id="how-it-works-sim"
-        type="range"
-        min={minMats}
-        max={maxMats}
-        step={1}
-        value={mats}
-        onChange={(e) => setMats(Number(e.target.value))}
-        className="w-full mt-1 h-11 lg:h-12 accent-ink"
-      />
-      <div className="flex justify-between gap-2 font-mono text-[10px] font-extrabold tracking-[0.06em] mt-1 uppercase">
-        <span>{minMats} · goes ahead</span>
-        <span>{maxMats} · full</span>
-      </div>
-      <p className="text-[11px] italic mt-3 mb-0">Example: Herne Bay mornings.</p>
     </div>
   );
 }
@@ -115,19 +79,7 @@ function LastTime({ s }: { s: LastSession }) {
   );
 }
 
-export default function HowItWorks({
-  costBase = 199.49,
-  revenueTarget = 120,
-  minMats = 14,
-  maxMats = 30,
-  lastSession = null,
-}: {
-  costBase?: number;
-  revenueTarget?: number;
-  minMats?: number;
-  maxMats?: number;
-  lastSession?: LastSession | null;
-}) {
+export default function HowItWorks({ lastSession = null }: { lastSession?: LastSession | null }) {
   return (
     <div
       id="how-it-works"
@@ -154,6 +106,13 @@ export default function HowItWorks({
             <StepLabel n={c.n} timing={c.timing} />
             <div className="font-display text-[22px] lg:text-[21px] leading-none mt-1.5 lg:mt-0">{c.title}</div>
             <p className="m-0 mt-1.5 lg:mt-0 text-[13px] leading-[1.5]">{c.body}</p>
+            {c.n === "01" && (
+              <p className="m-0 text-[13px] leading-[1.5]">
+                Grab your mates, mums, pals, a random. The more who come together, the better it gets.{" "}
+                <strong>Coming by yourself?</strong>{" "}
+                <a href="#buddy-me-up" className="font-bold underline underline-offset-2">We&rsquo;ll buddy you up.</a>
+              </p>
+            )}
             {c.cta && (
               <a
                 href="#whats-on"
@@ -163,9 +122,6 @@ export default function HowItWorks({
               </a>
             )}
             {c.lastTime && lastSession && <LastTime s={lastSession} />}
-            {c.simulator && (
-              <PriceSimulator costBase={costBase} revenueTarget={revenueTarget} minMats={minMats} maxMats={maxMats} />
-            )}
           </div>
         ))}
       </div>

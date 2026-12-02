@@ -28,6 +28,17 @@ export type MarketingSession = {
 };
 
 const CARD_PHOTOS = ["/images/marketing/arriving-honey-sundays.jpg", "/images/marketing/inside-honey-sundays.jpg"];
+// Ōrākei sessions show the real Ōrākei Social Stretch (Kimberley, 2 Dec 2026).
+const PLACE_PHOTOS: { match: string; src: string; position: string }[] = [
+  { match: "orakei", src: "/images/marketing/orakei-social-stretch.jpg", position: "50% 62%" },
+];
+function plainText(t?: string | null) {
+  return (t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+function placePhoto(s: { title?: string | null; location_name?: string | null }) {
+  const t = plainText(s.title) + " " + plainText(s.location_name);
+  return PLACE_PHOTOS.find((p) => t.includes(p.match)) ?? null;
+}
 const ACCENTS = ["#902F8A", "#E96709"]; // purple, orange — alternating per card, matching the design's two examples
 
 function timeOfDay(startsAt: string): string {
@@ -51,7 +62,8 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
   const accent = theme?.accent ?? ACCENTS[index % ACCENTS.length];
   const accentText = theme?.textAccent ?? accent;
   const onAccent = theme?.onAccent ?? "#F7F0E8";
-  const photo = CARD_PHOTOS[index % CARD_PHOTOS.length];
+  const own = s.isPlaceholder ? null : placePhoto(s);
+  const photo = own?.src ?? CARD_PHOTOS[index % CARD_PHOTOS.length];
   const start = new Date(s.starts_at);
   const end = s.duration_mins ? new Date(start.getTime() + s.duration_mins * 60 * 1000) : null;
   const dayShort = s.isPlaceholder ? "" : start.toLocaleDateString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "short" }).toUpperCase();
@@ -95,6 +107,7 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
           width={640}
           height={260}
           className="block w-full h-[180px] lg:h-[260px] object-cover"
+          style={own ? { objectPosition: own.position } : undefined}
         />
         {showPlaceholderOverlay && (
           <div className="absolute inset-0 flex items-center justify-center bg-ink/50 pointer-events-none">

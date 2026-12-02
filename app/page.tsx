@@ -12,6 +12,7 @@ import HowItWorks, { type LastSession } from "@/components/marketing/HowItWorks"
 import WhatsOnNext, { type MarketingSession } from "@/components/marketing/WhatsOnNext";
 import SuggestBand, { type MarketingSuggestion } from "@/components/marketing/SuggestBand";
 import SocialStretchBand from "@/components/marketing/SocialStretchBand";
+import BuddyBand from "@/components/marketing/BuddyBand";
 import StretchyFundBand from "@/components/marketing/StretchyFundBand";
 import OpportunitiesBand from "@/components/marketing/OpportunitiesBand";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
@@ -219,12 +220,6 @@ export default async function HomePage() {
   const suggestionsToShow =
     suggestions.length >= 4 ? suggestions : [...suggestions, ...PLACEHOLDER_SUGGESTIONS.slice(suggestions.length)];
 
-  // The "How it works" pricing simulator reads real numbers from whichever
-  // session is currently featured first, rather than hardcoding Herne Bay's
-  // figures — falls back to the reference Herne Bay | Morning values when
-  // there's no real session live yet.
-  const pricingSource = open[0] ?? { cost_base: 199.49, revenue_target: 120, min_attendees: 14, max_attendees: 30 };
-
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -258,16 +253,11 @@ export default async function HomePage() {
       <MarketingNav />
       <Hero />
       <WhatStretchyIs />
-      <HowItWorks
-        costBase={pricingSource.cost_base}
-        revenueTarget={pricingSource.revenue_target}
-        minMats={pricingSource.min_attendees}
-        maxMats={pricingSource.max_attendees}
-        lastSession={lastSession}
-      />
+      <HowItWorks lastSession={lastSession} />
       <WhatsOnNext sessions={sessionsToShow} notifySessions={notify} />
       <SuggestBand suggestions={suggestionsToShow} />
       <SocialStretchBand />
+      <BuddyBand />
       <OpportunitiesBand />
       <StretchyFundBand total={fundTotal} />
       <MarketingFooter />
