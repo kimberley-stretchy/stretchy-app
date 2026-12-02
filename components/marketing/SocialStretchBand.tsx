@@ -26,9 +26,7 @@ export default function SocialStretchBand() {
       </p>
       <p className="m-0 text-sm lg:text-[15px] leading-[1.55] lg:max-w-[820px]">
         Our Good Energy Managers (aka. community hosts) help set the comfort levels. Then it&rsquo;s up to you to take the next brave step.
-      </p>
-      <p className="hidden lg:block m-0 text-[15px] leading-[1.55] max-w-[820px]">
-        Coming solo or BYO-ing your pals? Either way works for us.
+        <span className="hidden lg:inline"> Coming solo or BYO-ing your pals? Either way works for us.</span>
       </p>
 
       <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-[9px] lg:gap-3.5">
