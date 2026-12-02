@@ -106,6 +106,9 @@ export default function HowItWorks({ lastSession = null }: { lastSession?: LastS
             <StepLabel n={c.n} timing={c.timing} />
             <div className="font-display text-[22px] lg:text-[21px] leading-none mt-1.5 lg:mt-0">{c.title}</div>
             <p className="m-0 mt-1.5 lg:mt-0 text-[13px] leading-[1.5]">{c.body}</p>
+            {c.n === "02" && (
+              <NewTabLink href={CANCELLATION_POLICY_HREF} className="text-[13px] font-bold underline underline-offset-2 self-start">Cancellation policy</NewTabLink>
+            )}
             {c.n === "01" && (
               <p className="m-0 text-[13px] leading-[1.5]">
                 Grab your mates, mums, pals, a random. The more who come together, the better it gets.{" "}
@@ -128,11 +131,6 @@ export default function HowItWorks({ lastSession = null }: { lastSession?: LastS
 
       <p className="m-0 text-[13px] lg:text-sm leading-[1.6] lg:max-w-[820px]">
         <span className="tracking-[0.06em]">🌏 🧘 🙏</span> The Stretchy pricing model rewards community, while making sure teachers, community venues and our Good Energy Managers are paid fairly for their expertise &amp; energy, plus the running costs of Stretchy.
-      </p>
-
-      <p className="m-0 text-[13px] lg:text-sm leading-[1.6] lg:max-w-[820px]">
-        <strong>Cancelling:</strong> free until 36 hours out. After that you&rsquo;re in, and you&rsquo;ll pay the final price. If we ever cancel, you don&rsquo;t pay.{" "}
-        <NewTabLink href={CANCELLATION_POLICY_HREF} className="font-bold underline underline-offset-2 whitespace-nowrap">Cancellation policy</NewTabLink>
       </p>
 
       <a
