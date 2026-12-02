@@ -12,9 +12,10 @@ Agreed with Kimberley, 2 Dec 2026. Every session starting before 1 March 2027 go
 | 03 · 30 mins out | **Final price charged.** "Joining closes and we charge your card the final price. The more who joined, the less it is. Never more than the max price shown." |
 | 04 · On the day | **Move, then the Social Stretch.** "Your teacher guides the practice, our Good Energy Managers bring the vibes. Then coffee after, pay your own way." |
 
-- Timing rows (session pages, emails): up to 36 hrs out "It's going ahead. Free to cancel up to 36 hours out." · 36 hrs → 30 mins out "More people can join. Once we've covered our session costs, the price drops for everyone. No free cancelling from here."
+- Timing rows (session pages, emails): up to 36 hrs out "Free to cancel up to 36 hours out. There's room for more, so rally the mates!" · 36 hrs → 30 mins out "More people can join. Once we've covered our session costs, the price drops for everyone. No free cancelling from here."
 - Price line: **"Once we've covered our session costs, the price drops for everyone."** Short: **"Drops once we've covered our session costs."**
-- Headcount: "Going ahead ✓ · 12 more people, then the price drops", never "10 more to go ahead". No "Not enough people? You pay nothing."
+- Headcount: site cards "Going ahead ✓ · 12 more people, then the price drops"; emails just "12 more people, then the price drops" (people never knew it might not go ahead). Never "10 more to go ahead".
+- Emails: thank people for holding their place; never "It's going ahead" or 🎉 (Kimberley, 2 Dec 2026). 36 hrs out email: "Thanks for holding your place." + numbers so far + "Once we've hit our session numbers, the price begins to split between everyone. So share it far and wide, because Stretchy is better together." No "Not enough people? You pay nothing."
 - Don't say: "drops as more people join" on its own (used until 27 Nov 2026), "base costs", "minimum viable session", "paid for".
 
 ## The three moments

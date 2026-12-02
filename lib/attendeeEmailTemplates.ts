@@ -245,15 +245,21 @@ function pillRow(sc: Scheme, items: { href: string; text: string }[], margin?: s
  * booking page with the share panel open (?share=1), one tap from copied.
  * Then Shout a mate · Buddy Me Up. Hidden for people who turned share prompts off.
  *
- * Icons are PNGs (Gmail and Outlook strip SVG) in public/images/email/share,
- * one per email colour: {icon}-{scheme}.png. Brand logos from Simple Icons
+ * Icons are PNGs (Gmail and Outlook strip SVG), one per email colour:
+ * {icon}-{scheme}.png. Masters live in public/images/email/share; emails load
+ * copies from the public Supabase bucket newsletter-images/email-icons/, the
+ * same place newsletter photos load from (some mail apps wouldn't fetch
+ * several images in a row from our own site, 2 Dec 2026). Re-upload there if
+ * the masters change. Brand logos from Simple Icons
  * (CC0); Email, Text and the chain link drawn to match our site's ShareRow.
  */
+const ICON_BASE = `${process.env.NEXT_PUBLIC_SUPABASE_URL ?? "https://ophjxqxahrppjzbjerjx.supabase.co"}/storage/v1/object/public/newsletter-images/email-icons`;
+
 function shareIcons(sc: Scheme, items: { href: string; icon: string; alt: string }[]) {
   const scheme = Object.entries(SCHEMES).find(([, v]) => v.bg === sc.bg)?.[0] ?? "blue";
   const w = `${Math.floor(100 / items.length)}%`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 4px;"><tr>${items.map((it) =>
-    `<td width="${w}" align="center" style="padding:0 2px;"><a href="${it.href}" title="${it.alt}" style="display:inline-block;width:40px;height:40px;line-height:40px;border-radius:999px;background:${sc.text};text-align:center;text-decoration:none;"><img src="${APP_URL}/images/email/share/${it.icon}-${scheme}.png" width="22" height="22" alt="${it.alt}" style="display:inline-block;vertical-align:middle;border:0;width:22px;height:22px;" /></a></td>`
+    `<td width="${w}" align="center" style="padding:0 2px;"><a href="${it.href}" title="${it.alt}" style="display:inline-block;width:40px;height:40px;line-height:40px;border-radius:999px;background:${sc.text};text-align:center;text-decoration:none;"><img src="${ICON_BASE}/${it.icon}-${scheme}.png" width="22" height="22" alt="${it.alt}" style="display:inline-block;vertical-align:middle;border:0;width:22px;height:22px;" /></a></td>`
   ).join("")}</tr></table>`;
 }
 
@@ -279,7 +285,7 @@ function whoCard(sc: Scheme, p: AttendeeEmailPayload, c: Ctx) {
     (BUDDY_LIVE || previewAll()) && { href: `${base}${join}buddy=1`, text: "Buddy Me Up 👋" },
   ].filter(Boolean) as { href: string; text: string }[];
   const small = `margin:0 4px 10px;font-size:13px;line-height:1.5;color:${sc.text};`;
-  return `<div style="border:2px solid ${sc.text};border-radius:16px;padding:14px 12px;margin:0 0 12px;"><p style="margin:0 4px 10px;font-family:${CHUBB};font-weight:900;font-size:20px;line-height:1;text-transform:uppercase;color:${sc.text};">Who's coming with you?</p><p style="${small}"><strong>Share with a mate</strong></p>${shareIcons(sc, icons)}${items.length ? pillRow(sc, items, "12px 0 0") : ""}</div>`;
+  return `<div style="border:2px solid ${sc.text};border-radius:16px;padding:14px 12px;margin:0 0 12px;"><p style="margin:0 4px 10px;font-family:${CHUBB};font-weight:900;font-size:20px;line-height:1;text-transform:uppercase;color:${sc.text};">Who's coming with you?</p><p style="${small}"><strong>Share with a mate</strong></p>${shareIcons(sc, icons)}${(BUDDY_LIVE || previewAll()) ? `<p style="${small}margin-top:12px;">Coming solo? Tap <strong>Buddy Me Up</strong> and we’ll introduce you to someone else at the session.</p>` : ""}${items.length ? pillRow(sc, items, "4px 0 0") : ""}</div>`;
 }
 
 /** The only links at the bottom of every email. */
@@ -349,6 +355,8 @@ function dayBox(sc: Scheme, p: AttendeeEmailPayload, c: Ctx, extra?: { row: Row;
 //   going ahead                    → "Going ahead ✓ · 17 in · still room to join"
 //   before 36 hrs out              → "10 more to go ahead" / "17 in · still room to join"
 function roomNow(c: Ctx): string {
+  // Always going ahead: people never knew it might not, so no "Going ahead ✓" in emails.
+  if (c.ao) return (c.min > 0 ? untilPriceDrops(c.held, c.min) : null) ?? inAndRoom(c.held);
   if (c.goingAhead) {
     const drops = c.min > 0 ? untilPriceDrops(c.held, c.min) : null;
     return drops ? `Going ahead ✓ · ${drops}` : `Going ahead ✓ · ${inAndRoom(c.held)}`;
@@ -384,6 +392,7 @@ const PENDING = " Nothing is held on your card until it’s going ahead.";
 
 // 1 / 1b / 1c — Place held (and "You're in" for someone joining inside 36 hrs)
 function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
+  if (c.ao && c.before36) return placeHeldAO(p, c);
   const late = !c.before36;
   const places = yourPlaces(c.n);
   const headline = late ? "You’re in. 🙌" : c.n === 1 ? "Your place is held. 🙌" : `Your ${c.n} places are held. 🙌`;
@@ -391,7 +400,7 @@ function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
   const html = page("blue", (sc) => `
     ${h1(sc, headline)}
     ${intro(sc, p, late
-      ? [`<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> This one’s already going ahead, so you’re in straight away.`]
+      ? [`<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> ${c.ao ? "Thanks for holding your place. You’re in straight away." : "This one’s already going ahead, so you’re in straight away."}`]
       : [
           c.ao
             ? `<strong>We look forward to seeing ${youOrCrew(c.n)} at Stretchy.</strong> <strong>It’s going ahead</strong>, so ${places} ${c.n === 1 ? "is" : "are"} held. Nothing’s charged yet, and it’s free to cancel up to 36 hours out.`
@@ -403,11 +412,54 @@ function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
     ${whoCard(sc, p, c)}
     ${outlineButton(sc, c.manageUrl, "Manage my booking")}
     ${greyRows(sc, late
-      ? [{ label: "Up to 36 hrs out", bold: "Going ahead ✓", second: "Free cancelling has closed." }, ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)]
+      ? [c.ao ? { label: "Up to 36 hrs out", bold: "Free cancelling has closed", second: null } : { label: "Up to 36 hrs out", bold: "Going ahead ✓", second: "Free cancelling has closed." }, ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)]
       : [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c, c.ao ? " Nothing is held on your card until 36 hours out." : PENDING)])}
     ${links(sc)}
   `);
   return { subject, html };
+}
+
+// 1 (always going ahead, lib/alwaysOn.ts) — Thanks for holding your place.
+// People don't know a session could ever not go ahead, so no "going ahead"
+// talk: thanks, the day's details, rally the mates, the timings. (Kimberley, 2 Dec 2026)
+function placeHeldAO(p: AttendeeEmailPayload, c: Ctx) {
+  const thanks = c.n === 1 ? "Thanks for holding your place. 🙌" : `Thanks for holding your ${c.n} places. 🙌`;
+  const subject = subjectDate(p.startsAt) + (c.n === 1 ? `Your place is held — ${p.sessionTitle}` : `Your ${c.n} places are held — ${p.sessionTitle}`);
+  const html = page("blue", (sc) => `
+    ${h1(sc, thanks)}
+    ${intro(sc, p, [
+      `<strong>We can’t wait to move with ${youOrCrew(c.n)}.</strong> Nothing’s charged yet, and it’s free to cancel up to 36 hours out.`,
+      "Once we’ve hit our session numbers, the price starts to split between everyone. So rally the mates: Stretchy is better together.",
+    ])}
+    ${dayBox(sc, p, c, priceNowRow(c) ? { row: priceNowRow(c)!, dots: true } : undefined)}
+    ${whoCard(sc, p, c)}
+    ${outlineButton(sc, c.manageUrl, "Manage my booking")}
+    ${greyRows(sc, [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c, " Nothing is held on your card until 36 hours out.")])}
+    ${links(sc)}
+  `);
+  return { subject, html };
+}
+
+// 4 (always going ahead) — 36 hrs out: thanks again, today's numbers, the
+// details, share it far and wide. No "it's going ahead", no party emoji.
+function thirtySixAO(p: AttendeeEmailPayload, c: Ctx) {
+  const so = c.held > 1 ? `<strong>${c.held} of us are moving together so far.</strong> ` : "";
+  const html = page("olive", (sc) => `
+    ${h1(sc, c.n === 1 ? "Thanks for holding your place." : `Thanks for holding your ${c.n} places.`)}
+    ${intro(sc, p, [
+      `${so}Here’s everything you need for the day.${p.isComp ? ` ${nothingToPay(p)}` : ""}`,
+      "Once we’ve hit our session numbers, the price begins to split between everyone. So share it far and wide, because Stretchy is better together.",
+    ])}
+    ${dayBox(sc, p, c, !p.isComp && priceNowRow(c) ? { row: priceNowRow(c)!, dots: true } : { row: { label: "The room", bold: `${roomNow(c)}`, second: null }, dots: c.max > 0 })}
+    ${whoCard(sc, p, c)}
+    ${outlineButton(sc, c.manageUrl, "Manage my booking")}
+    ${p.isComp ? "" : greyRows(sc, [
+      { label: "From now", bold: "No free cancelling from here", second: "More people can still join. Once we’ve covered our session costs, the price drops for everyone." },
+      { label: "30 mins out", bold: "Final price charged", second: c.maxNow != null ? `Joining closes. Never more than ${money(c.maxNow)}.` : "Joining closes. Never more than the max price shown." },
+    ])}
+    ${links(sc)}
+  `);
+  return { subject: `${subjectDate(p.startsAt)}See you soon — ${p.sessionTitle}`, html };
 }
 
 // 2 — So close (people holding) · 3 — Could it be you? (people who tapped ♡)
@@ -444,6 +496,7 @@ function soClose(p: AttendeeEmailPayload, c: Ctx) {
 
 // 4 — It's going ahead (36 hrs out, to people holding)
 function goingAhead(p: AttendeeEmailPayload, c: Ctx) {
+  if (c.ao) return thirtySixAO(p, c);
   const places = c.n === 1 ? "your place is" : `your ${c.n} places are`;
   const hitMin = c.min > 0 && c.held >= c.min;
   const html = page("olive", (sc) => `
@@ -463,15 +516,15 @@ function goingAhead(p: AttendeeEmailPayload, c: Ctx) {
 function stillRoom(p: AttendeeEmailPayload, c: Ctx) {
   const hitMin = c.min > 0 && c.held >= c.min;
   const html = page("orange", (sc) => `
-    ${h1(sc, "It’s going ahead, and there’s still room. 📉")}
-    ${intro(sc, p, [`${esc(p.sessionTitle)} ${hitMin ? `hit ${c.min}, so it’s` : "is"} going ahead. There’s still room, and you can join up to <strong>30 minutes before</strong>. Come move with us.`])}
+    ${h1(sc, c.ao ? "There’s still room. 📉" : "It’s going ahead, and there’s still room. 📉")}
+    ${intro(sc, p, [`${c.ao ? `There’s still room at ${esc(p.sessionTitle)},` : `${esc(p.sessionTitle)} ${hitMin ? `hit ${c.min}, so it’s` : "is"} going ahead. There’s still room,`} and you can join up to <strong>30 minutes before</strong>. Come move with us.`])}
     ${c.maxNow != null ? priceBlock(sc, { big: money(c.maxNow), caption: "max per person · incl. GST", leftLabel: inAndRoom(c.held), c, endPrices: true }) : ""}
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
     <div style="height:6px;"></div>
     ${greyRows(sc, [ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)])}
     ${links(sc)}
   `);
-  return { subject: `${subjectDate(p.startsAt)}It’s going ahead — ${p.sessionTitle}. Still room 🎉`, html };
+  return { subject: c.ao ? `${subjectDate(p.startsAt)}Still room — ${p.sessionTitle}` : `${subjectDate(p.startsAt)}It’s going ahead — ${p.sessionTitle}. Still room 🎉`, html };
 }
 
 // 6 / 6b — Your final price (30 mins out)
@@ -557,7 +610,7 @@ function placeOnUs(p: AttendeeEmailPayload, c: Ctx) {
   const html = page("purple", (sc) => `
     ${h1(sc, p.shoutFrom ? "You’re in. 🎁" : c.n === 1 ? "A place on us. 💛" : `${c.n} places on us. 💛`)}
     ${intro(sc, p, [c.goingAhead
-      ? `${saved} Nothing to pay. <strong>It’s going ahead</strong>, so you’re all set. Here’s all the deets for the day.`
+      ? `${saved} Nothing to pay. ${c.ao ? "You’re all set" : "<strong>It’s going ahead</strong>, so you’re all set"}. Here’s all the deets for the day.`
       : `${saved} Nothing to pay. ${need ? `It needs ${need.replace(" to go ahead", "")} people to go ahead, and we’ll` : "We’ll"} email you 36 hours out either way.`])}
     ${dayBox(sc, p, c, { row: { label: c.n === 1 ? "Your place" : "Your places", bold: p.shoutFrom ? `Shouted by ${esc(p.shoutFrom)}` : "On us", second: c.goingAhead ? `${roomNow(c)}.` : need ? `${need}.` : c.held > 0 ? `${inAndRoom(c.held)}.` : null }, dots: c.max > 0 })}
     ${p.newAccount ? filledButton(sc, loginUrl, "Set up my account") : filledButton(sc, c.manageUrl, "Manage my booking")}
@@ -588,7 +641,7 @@ function cardConfirmFailed(p: AttendeeEmailPayload, c: Ctx) {
   const html = page("cream", (sc) => `
     ${h1(sc, "We couldn’t confirm your card.")}
     ${intro(sc, p, [
-      `Good news first: <strong>${esc(p.sessionTitle)}</strong> is going ahead. 🎉 But when we went to confirm your card for ${places}, it didn’t go through. ${esc(p.declineReason ?? "Your bank declined it.")}`,
+      `${c.ao ? `A quick one about <strong>${esc(p.sessionTitle)}</strong>. When` : `Good news first: <strong>${esc(p.sessionTitle)}</strong> is going ahead. 🎉 But when`} we went to confirm your card for ${places}, it didn’t go through. ${esc(p.declineReason ?? "Your bank declined it.")}`,
       `<strong>Nothing has been charged, and ${places === "your place" ? "your place is" : `${places} are`} still held for now.</strong> To keep ${c.n === 1 ? "it" : "them"}, update your card ${by}. It only takes a minute, and a different card works too.`,
       `If we don’t have a working card by then, ${c.n === 1 ? "your place goes" : "your places go"} back to the group.`,
     ])}

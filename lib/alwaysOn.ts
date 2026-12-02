@@ -29,7 +29,7 @@ export function alwaysOnNow(now = new Date()): boolean {
 
 // ── The words (STRETCHY_WORDS.md) ────────────────────────────────────────────
 /** Up to 36 hrs out. */
-export const AO_FREE = "It’s going ahead. Free to cancel up to 36 hours out.";
+export const AO_FREE = "Free to cancel up to 36 hours out. There’s room for more, so rally the mates!";
 /** 36 hrs → 30 mins out. */
 export const AO_ROOM = "More people can join. Once we’ve covered our session costs, the price drops for everyone. No free cancelling from here.";
 /** 36 hrs → 30 mins out, joining right now (already past 36 hrs). */
