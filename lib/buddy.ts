@@ -118,7 +118,14 @@ export async function runBuddyMatching(admin: SupabaseClient, session: MatchSess
     } else if (!waiting[0].solo_notified_at) {
       const [a] = await getPeople(admin, [one]);
       if (a?.email) {
-        await sendAttendeeBatch([{ type: "buddy_solo", payload: { to: a.email, name: firstName(a.name), sessionTitle: session.title, date: "", sessionId: session.id } }]);
+        // Their teacher and GEM, by first name, so they know who to find on the day.
+        const { data: crew } = await admin
+          .from("sessions")
+          .select("teacher:hosts!host_id ( name ), gem:hosts!gem_host_id ( name )")
+          .eq("id", session.id)
+          .maybeSingle();
+        const nameOf = (h: unknown) => firstName((Array.isArray(h) ? h[0] : (h as { name?: string } | null))?.name) || undefined;
+        await sendAttendeeBatch([{ type: "buddy_solo", payload: { to: a.email, name: firstName(a.name), sessionTitle: session.title, date: "", sessionId: session.id, teacherName: nameOf(crew?.teacher), gemName: nameOf(crew?.gem), ownHello: waiting[0].hello ?? undefined } }]);
         await admin.from("buddy_optins").update({ solo_notified_at: now.toISOString() }).eq("session_id", session.id).eq("user_id", one);
         await notifyHQ({
           subject: `Buddy Me Up: no match yet for ${session.title}`,

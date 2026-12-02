@@ -31,10 +31,6 @@ export default function SocialStretchBand() {
         Coming solo or BYO-ing your pals? Either way works for us.
       </p>
 
-      <p className="m-0 text-sm lg:text-[15px] leading-[1.55] lg:max-w-[820px]">
-        Coming solo? Switch on <strong>Buddy Me Up</strong> when you hold your place, and we&rsquo;ll introduce you to someone else at your session.
-      </p>
-
       <div className="grid grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-[9px] lg:gap-3.5">
         {MOBILE_PHOTOS.map((p) => (
           <Image
