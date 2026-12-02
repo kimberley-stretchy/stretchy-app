@@ -15,6 +15,7 @@ import SocialStretchBand from "@/components/marketing/SocialStretchBand";
 import BuddyBand from "@/components/marketing/BuddyBand";
 import StretchyFundBand from "@/components/marketing/StretchyFundBand";
 import OpportunitiesBand from "@/components/marketing/OpportunitiesBand";
+import Testimonials from "@/components/marketing/Testimonials";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
 import TestingPopup from "@/components/marketing/TestingPopup";
 import { calculatePrice } from "@/lib/pricing";
@@ -260,6 +261,7 @@ export default async function HomePage() {
       <BuddyBand />
       <OpportunitiesBand />
       <StretchyFundBand total={fundTotal} />
+      <Testimonials />
       <MarketingFooter />
       <TestingPopup />
     </main>

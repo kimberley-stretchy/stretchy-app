@@ -31,7 +31,7 @@ const config: Config = {
         "hot-blue": "#0000FF",  // primary CTAs
         yellow:  "#FCBB16",   // prices / money — sacred, never change
         orange:  "#E96709",   // scarcity / footer / below-minimum warnings
-        red:     "#C6362E",   // destructive / error only — not in the design system's own palette
+        red:     "#C6362E",   // destructive / error; also the home page footer (Kimberley, 2 Dec 2026)
         purple:  "#902F8A",   // yoga sessions, hero, partnership cards
         royal:   "#0000FF",   // pilates sessions — same as hot-blue in the new system
         sky:     "#29ABE2",   // sound bath / breathwork accent — "light blue"
