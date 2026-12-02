@@ -45,7 +45,7 @@ function Arrow({ dir, onClick, disabled }: { dir: "prev" | "next"; onClick: () =
       onClick={onClick}
       disabled={disabled}
       aria-label={dir === "prev" ? "Previous" : "Next"}
-      className="inline-flex items-center justify-center w-11 h-11 rounded-full border-2 border-cream text-cream text-lg font-bold disabled:opacity-30"
+      className="inline-flex items-center justify-center w-11 h-11 rounded-full border-2 border-ink text-ink text-lg font-bold disabled:opacity-30"
     >
       {dir === "prev" ? "←" : "→"}
     </button>
@@ -74,7 +74,7 @@ export default function Testimonials() {
   return (
     <section
       aria-label="What Stretchy-goers say"
-      className="bg-purple text-cream border-t-2 border-ink px-[18px] py-[30px] lg:p-[60px_44px] flex flex-col gap-5 lg:gap-8"
+      className="bg-orange text-ink border-t-2 border-ink px-[18px] py-[30px] lg:p-[60px_44px] flex flex-col gap-5 lg:gap-8"
     >
       <div className="font-mono text-[9px] lg:text-[11px] font-extrabold tracking-[0.14em] lg:tracking-[0.16em] text-center">
         STRETCHY-GOERS SAY
@@ -109,7 +109,7 @@ export default function Testimonials() {
               onClick={() => go(i)}
               aria-label={`Show quote ${i + 1}`}
               aria-current={i === at}
-              className={`w-2.5 h-2.5 rounded-full border-2 border-cream ${i === at ? "bg-cream" : "bg-transparent"}`}
+              className={`w-2.5 h-2.5 rounded-full border-2 border-ink ${i === at ? "bg-ink" : "bg-transparent"}`}
             />
           ))}
         </div>

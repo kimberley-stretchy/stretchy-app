@@ -9,7 +9,8 @@
 
 import type React from "react";
 
-const LINE = "border-2 border-cream rounded-2xl";
+// The little screens are white with purple detail, like the real booking page and email.
+const LINE = "bg-white text-purple border-2 border-white rounded-2xl";
 
 function Kicker({ children }: { children: React.ReactNode }) {
   return <div className="font-mono text-[9px] lg:text-[10px] font-extrabold tracking-[0.12em]">{children}</div>;
@@ -22,11 +23,11 @@ function SwitchOn() {
       <Kicker>YOUR BOOKING</Kicker>
       <div className="flex items-center justify-between gap-3">
         <span className="font-bold text-[15px]">Buddy Me Up</span>
-        <span className="relative inline-block w-[46px] h-[26px] rounded-full bg-cream flex-shrink-0">
-          <span className="absolute top-[3px] right-[3px] w-5 h-5 rounded-full bg-purple" />
+        <span className="relative inline-block w-[46px] h-[26px] rounded-full bg-purple flex-shrink-0">
+          <span className="absolute top-[3px] right-[3px] w-5 h-5 rounded-full bg-white" />
         </span>
       </div>
-      <div className="border-2 border-cream rounded-xl px-3 py-2">
+      <div className="border-2 border-purple rounded-xl px-3 py-2">
         <div className="font-mono text-[9px] font-extrabold tracking-[0.1em] opacity-70">SAY HELLO</div>
         <p className="m-0 mt-0.5 text-[13px] leading-snug">First time! Love a flat white.</p>
       </div>
@@ -40,7 +41,7 @@ function IntroEmail() {
     <div className={`${LINE} p-3 flex flex-col gap-2`} aria-hidden>
       <Kicker>YOUR INBOX · 36 HRS OUT</Kicker>
       <div className="font-display text-[20px] leading-none">Meet your Stretchy Buddy. 👋</div>
-      <div className="border-2 border-cream rounded-xl px-3 py-2">
+      <div className="border-2 border-purple rounded-xl px-3 py-2">
         <div className="font-display text-[18px] leading-none">Sam</div>
         <p className="m-0 mt-1 text-[13px] leading-snug italic">&ldquo;Me too! I&rsquo;ll be in the green top.&rdquo;</p>
       </div>
@@ -54,12 +55,12 @@ function OnTheDay() {
     <div className={`${LINE} p-3 flex flex-col gap-2.5`} aria-hidden>
       <Kicker>ON THE DAY</Kicker>
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-cream font-bold">J</span>
+        <span className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-purple font-bold">J</span>
         <span className="text-lg">🤝</span>
-        <span className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-cream font-bold">S</span>
+        <span className="inline-flex items-center justify-center w-10 h-10 rounded-full border-2 border-purple font-bold">S</span>
         <span className="ml-1 text-[13px] font-bold leading-tight">Found each other ✓</span>
       </div>
-      <div className="border-2 border-cream rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+      <div className="border-2 border-purple rounded-xl px-3 py-2 flex items-center justify-between gap-2">
         <span className="text-[13px] font-bold">☕ Social Stretch</span>
         <span className="font-mono text-[10px] font-extrabold tracking-[0.08em]">FLAT WHITE × 2</span>
       </div>
