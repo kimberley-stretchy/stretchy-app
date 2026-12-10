@@ -156,3 +156,42 @@ export async function cancelBroadcast(id: string): Promise<{ ok: boolean; error?
     return { ok: false, error: String(error) };
   }
 }
+
+// ── Sent newsletters, read back from Resend (HQ → Newsletters → SENT) ───────
+// Resend keeps the exact HTML of every broadcast, so HQ can show what people
+// actually received, even after the sessions in it have passed.
+export type SentBroadcast = { id: string; name: string; status: string; when: string | null };
+
+export async function listSentBroadcasts(): Promise<SentBroadcast[] | null> {
+  const k = key();
+  if (!k) return null;
+  try {
+    const res = await fetch(`${API}/broadcasts`, { headers: { Authorization: `Bearer ${k}` }, cache: "no-store" });
+    if (!res.ok) return null;
+    const body = await res.json().catch(() => ({}));
+    const rows: { id: string; name?: string; status?: string; scheduled_at?: string | null; sent_at?: string | null; created_at?: string }[] = body?.data ?? [];
+    return rows
+      .filter((b) => b.status === "sent" || b.status === "queued" || b.status === "scheduled")
+      .map((b) => {
+        const t = b.sent_at ?? b.scheduled_at ?? b.created_at ?? null;
+        return { id: b.id, name: b.name ?? "Newsletter", status: b.status ?? "sent", when: t ? toIso(t) : null };
+      })
+      .sort((a, b) => (b.when ?? "").localeCompare(a.when ?? ""));
+  } catch {
+    return null;
+  }
+}
+
+export async function getBroadcast(id: string): Promise<{ subject: string; html: string } | null> {
+  const k = key();
+  if (!k) return null;
+  try {
+    const res = await fetch(`${API}/broadcasts/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${k}` }, cache: "no-store" });
+    if (!res.ok) return null;
+    const b = await res.json().catch(() => null);
+    if (!b?.html) return null;
+    return { subject: b.subject ?? b.name ?? "Newsletter", html: b.html };
+  } catch {
+    return null;
+  }
+}
