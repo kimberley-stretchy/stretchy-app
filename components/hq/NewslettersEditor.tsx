@@ -103,13 +103,16 @@ export default function NewslettersEditor() {
   const [viewer, setViewer] = useState<{ title: string; html: string; sentId?: string; savedId?: string; blocks?: Block[] | null } | null>(null);
   const [addedNote, setAddedNote] = useState<string | null>(null);
   // Which of the open newsletter's sections have been added (so the list never shifts).
-  const [addedIdx, setAddedIdx] = useState<number[]>([]);
+  const [addedIdx, setAddedIdx] = useState<string[]>([]);
+  // Blocks just added from the library: highlighted, and scrolled to.
+  const [flash, setFlash] = useState<number[]>([]);
   // Sent newsletters, from Resend.
   type Sent = { id: string; name: string; status: string; when: string | null };
   const [sent, setSent] = useState<Sent[] | null>(null);
   // Reuse a section: the past newsletter picked, and its blocks.
-  const [reuseId, setReuseId] = useState("");
-  const [reuseBlocks, setReuseBlocks] = useState<Block[] | null>(null);
+  // The library (right-hand side): which past newsletter is open, and its sections.
+  const [libOpen, setLibOpen] = useState<string | null>(null);
+  const [libBlocks, setLibBlocks] = useState<Block[] | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const uploadingFor = useRef<number | null>(null);
 
@@ -174,21 +177,32 @@ export default function NewslettersEditor() {
   const savedFor = (name: string) =>
     drafts.filter((d) => d.subject.trim() === name.trim()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 
-  async function pickReuse(id: string) {
-    setReuseId(id); setReuseBlocks(null);
-    if (!id) return;
+  // Open a past newsletter in the library and load its sections.
+  async function openInLibrary(sentId: string, name: string) {
+    if (libOpen === sentId) { setLibOpen(null); return; }
+    setLibOpen(sentId); setLibBlocks(null);
+    const saved = savedFor(name);
+    if (!saved) { setLibBlocks([]); return; }
     try {
-      const res = await fetch(`/api/admin/newsletters/drafts?id=${encodeURIComponent(id)}`);
+      const res = await fetch(`/api/admin/newsletters/drafts?id=${encodeURIComponent(saved.id)}`);
       const d = await res.json();
-      const bs: Block[] = Array.isArray(d.draft?.data?.blocks) ? d.draft.data.blocks : [];
-      setReuseBlocks(bs);
-    } catch { setReuseBlocks([]); }
+      setLibBlocks(Array.isArray(d.draft?.data?.blocks) ? d.draft.data.blocks : []);
+    } catch { setLibBlocks([]); }
   }
-  // Copies of blocks from a past newsletter, added to the end of this one.
   const addCopies = (bs: Block[]) => {
-    setBlocks((cur) => [...cur.filter((b) => !(b.type === "text" && !b.text.trim() && cur.length === 1)), ...bs.map((b) => ({ ...b, uid: UID++ } as Block))]);
-    setAddedNote(`Added ${bs.length === 1 ? `“${blockSummary(bs[0] as never).slice(0, 40)}”` : `${bs.length} sections`} to the end of your newsletter ✓`);
+    const copies = bs.map((b) => ({ ...b, uid: UID++ } as Block));
+    setBlocks((cur) => [...cur.filter((b) => !(b.type === "text" && !b.text.trim() && cur.length === 1)), ...copies]);
+    setFlash(copies.map((c) => c.uid));
+    setAddedNote(`Added ${bs.length === 1 ? `“${blockSummary(bs[0] as never).slice(0, 40)}”` : `${bs.length} sections`} ✓`);
   };
+  // Show where a section landed: scroll to it, highlighted for a moment.
+  useEffect(() => {
+    if (!flash.length) return;
+    document.querySelector(`[data-block-uid="${flash[0]}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    const t = setTimeout(() => setFlash([]), 2600);
+    return () => clearTimeout(t);
+  }, [flash]);
+
 
   // Browser warns before leaving/closing with unsaved draft changes.
   useEffect(() => {
@@ -435,21 +449,37 @@ export default function NewslettersEditor() {
     <>
       <input ref={fileInput} type="file" accept="image/*" onChange={onFile} style={{ display: "none" }} />
       <main style={{ background: T.cream, minHeight: "100vh", color: T.ink, fontFamily: T.body }}>
-        <div style={{ maxWidth: 620, padding: "32px 32px 60px" }}>
+        <style>{`
+          .nl-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; padding: 32px 32px 60px; align-items: start; }
+          .nl-lib { max-height: 70vh; overflow-y: auto; }
+          /* Desktop: each side scrolls on its own, so the library stays put while you build. */
+          @media (min-width: 1150px) {
+            .nl-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 28px; height: 100vh; padding: 0 24px 0 32px; box-sizing: border-box; overflow: hidden; }
+            .nl-main { height: 100vh; overflow-y: auto; padding: 32px 6px 60px 0; box-sizing: border-box; }
+            .nl-lib { margin: 32px 0; max-height: calc(100vh - 64px); box-sizing: border-box; }
+          }
+          @keyframes nlFlash { from { box-shadow: 0 0 0 4px rgba(144,47,138,.55); } to { box-shadow: 0 0 0 0 rgba(144,47,138,0); } }
+        `}</style>
+        <div className="nl-grid">
           {/* Composer */}
-          <div>
+          <div className="nl-main">
             <h1 style={{ fontSize: 26, fontWeight: 900, margin: "0 0 4px" }}>Newsletters</h1>
             <p style={{ fontSize: 14, color: "rgba(20,17,15,.6)", margin: "0 0 16px" }}>
-              Build it in blocks — text, imagery, dividers, live session cards — pick a brand colour, preview, test, send.
+              Write it in Your newsletter. Build from past newsletters (beside it, or at the bottom on a phone). Then preview, test and send.
             </p>
 
-            {/* Drafts bar */}
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: 12 }}>
-              <button onClick={saveDraft} disabled={busy !== null} style={btn(T.ink, T.cream)}>{busy === "draft" ? "SAVING…" : draftId ? "SAVE DRAFT" : "SAVE AS DRAFT"}</button>
-              <button onClick={newNewsletter} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>+ NEW</button>
-              <span style={{ fontSize: 12, color: unsaved ? T.red : "rgba(20,17,15,.5)" }}>
-                {draftId ? (unsaved ? "Unsaved changes" : "All changes saved") : "Not saved yet"}
-              </span>
+            {/* What you're working on */}
+            <div style={{ background: "#fff", border: `2px solid ${T.ink}`, borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
+              <p style={{ ...mono10, margin: 0 }}>YOUR NEWSLETTER</p>
+              <p style={{ fontSize: 16, fontWeight: 800, margin: "4px 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{subject.trim() || "Untitled newsletter"}</p>
+              <p style={{ fontSize: 12, margin: "0 0 10px", color: unsaved ? T.red : "rgba(20,17,15,.55)" }}>
+                {blocks.length} section{blocks.length === 1 ? "" : "s"} · {draftId ? (unsaved ? "unsaved changes" : "draft saved") : "not saved yet"}
+              </p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button onClick={saveDraft} disabled={busy !== null} style={btn(T.ink, T.cream)}>{busy === "draft" ? "SAVING…" : draftId ? "SAVE DRAFT" : "SAVE AS DRAFT"}</button>
+                <button onClick={previewCurrent} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>{busy === "preview" ? "…" : "PREVIEW"}</button>
+                <button onClick={newNewsletter} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>+ START A BLANK ONE</button>
+              </div>
             </div>
 
             {drafts.some((d) => (d.status ?? "draft") === "draft") && (
@@ -473,32 +503,6 @@ export default function NewslettersEditor() {
                 </div>
               </details>
             )}
-
-            {/* SENT: straight from Resend, exactly as it went out. */}
-            <details style={{ marginBottom: 16 }}>
-              <summary style={{ ...mono10, cursor: "pointer" }}>SENT · {sent === null ? "…" : sent.length}</summary>
-              <p style={{ fontSize: 11.5, color: "rgba(20,17,15,.55)", margin: "6px 0 0" }}>
-                Click one to see exactly what people got, and reuse any of its sections. EMAIL ME sends you a copy (marked [TEST]).
-              </p>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-                {(sent ?? []).map((n) => {
-                  const queued = n.status !== "sent";
-                  return (
-                    <div key={n.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", background: "rgba(113,111,57,.08)", border: `1.5px solid ${T.ink}`, borderRadius: 10, padding: "8px 12px" }}>
-                      <div onClick={() => busy === null && viewSent(n)} title="Open it" style={{ minWidth: 0, flex: 1, cursor: "pointer" }}>
-                        <p style={{ fontSize: 13, fontWeight: 700, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textDecoration: "underline", textUnderlineOffset: 3 }}>{n.name}</p>
-                        <p style={{ fontSize: 11, color: "rgba(20,17,15,.55)", margin: "2px 0 0" }}>{n.when ? `${queued ? "Goes out" : "Sent"} ${nzWhen(n.when)}` : queued ? "Scheduled" : "Sent"}</p>
-                      </div>
-                      <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                        <button onClick={() => viewSent(n)} disabled={busy !== null} style={{ ...chip(false), padding: "4px 10px" }}>{busy === "view" ? "…" : "OPEN & REUSE"}</button>
-                        <button onClick={() => emailSentCopy(n.id)} disabled={busy !== null} title={`Send a copy to ${testEmail}`} style={{ ...chip(false), padding: "4px 10px" }}>EMAIL ME</button>
-                      </div>
-                    </div>
-                  );
-                })}
-                {sent !== null && sent.length === 0 && <p style={{ fontSize: 12, color: "rgba(20,17,15,.55)", margin: 0 }}>Couldn&rsquo;t load sent newsletters from Resend just now.</p>}
-              </div>
-            </details>
 
             {!audienceReady && (
               <div style={{ marginBottom: 16, padding: "12px 14px", borderRadius: 10, background: "rgba(198,54,46,.10)", border: `1.5px solid ${T.red}`, color: T.red, fontSize: 13 }}>
@@ -536,7 +540,7 @@ export default function NewslettersEditor() {
             <label style={mono10}>CONTENT</label>
             <div style={{ margin: "6px 0 10px", display: "flex", flexDirection: "column", gap: 10 }}>
               {blocks.map((b, i) => (
-                <div key={b.uid} style={{ border: "1.5px solid rgba(20,17,15,.15)", borderRadius: 12, padding: 12, background: "#fff" }}>
+                <div key={b.uid} data-block-uid={b.uid} style={{ border: flash.includes(b.uid) ? `2px solid ${T.purple}` : "1.5px solid rgba(20,17,15,.15)", borderRadius: 12, padding: 12, background: flash.includes(b.uid) ? "#F3E4F2" : "#fff", animation: flash.includes(b.uid) ? "nlFlash 1.2s ease-out 2" : undefined, transition: "background .6s" }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                     <span style={{ ...mono10, color: T.purple }}>{b.type.toUpperCase()}</span>
                     <div style={{ display: "flex", gap: 6 }}>
@@ -647,34 +651,6 @@ export default function NewslettersEditor() {
               <button onClick={() => add("sessions")} style={chip(false)}>+ SESSIONS</button>
             </div>
 
-            {/* Reuse a section from a past newsletter */}
-            <div style={{ marginBottom: 18, padding: 12, borderRadius: 12, border: "1.5px dashed rgba(20,17,15,.3)" }}>
-              <label style={mono10}>REUSE A SECTION FROM A PAST NEWSLETTER</label>
-              <select value={reuseId} onChange={(e) => pickReuse(e.target.value)} style={{ ...field, margin: "6px 0 0" }}>
-                <option value="">Pick a newsletter…</option>
-                {[...drafts].sort((a, b) => (b.sentAt ?? b.updatedAt).localeCompare(a.sentAt ?? a.updatedAt)).map((d) => (
-                  <option key={d.id} value={d.id}>{d.subject} · {d.status === "draft" ? "draft" : nzWhen(d.sentAt ?? d.updatedAt).replace(/,.*$/, "")}</option>
-                ))}
-              </select>
-              {reuseId && reuseBlocks === null && <p style={{ fontSize: 12, margin: "8px 0 0" }}>Loading…</p>}
-              {reuseBlocks && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 8 }}>
-                  {reuseBlocks.length === 0 && <p style={{ fontSize: 12, margin: 0 }}>Nothing to reuse in that one.</p>}
-                  {reuseBlocks.map((b, i) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, background: "#fff", border: "1px solid rgba(20,17,15,.15)", borderRadius: 8, padding: "6px 8px" }}>
-                      {b.type === "image" && b.url
-                        ? <img src={b.url} alt="" loading="lazy" style={{ width: 44, height: 44, objectFit: "cover", borderRadius: 6, flexShrink: 0 }} />
-                        : <span style={{ ...mono10, color: T.purple, width: 44, flexShrink: 0 }}>{b.type.toUpperCase()}</span>}
-                      <span style={{ fontSize: 12.5, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{blockSummary(b as never)}</span>
-                      <button onClick={() => addCopies([b])} style={{ ...chip(false), padding: "3px 10px", flexShrink: 0 }}>+ ADD</button>
-                    </div>
-                  ))}
-                  {reuseBlocks.length > 1 && <button onClick={() => addCopies(reuseBlocks)} style={{ ...chip(false), alignSelf: "flex-start" }}>+ ADD ALL {reuseBlocks.length}</button>}
-                  <p style={{ fontSize: 11, color: "rgba(20,17,15,.5)", margin: 0 }}>Added sections go to the end. Move them with ↑ ↓. Session cards come in empty: tick this week&rsquo;s sessions.</p>
-                </div>
-              )}
-            </div>
-
             {/* Closing button (above "See you on the mat") */}
             <div style={{ marginBottom: 16 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: "pointer", marginBottom: 6 }}>
@@ -747,49 +723,89 @@ export default function NewslettersEditor() {
               </div>
             )}
           </div>
+
+          {/* Library: build from past newsletters */}
+          <aside className="nl-lib" style={{ background: "#fff", border: `2px solid ${T.ink}`, borderRadius: 16, padding: 14 }}>
+            <p style={{ ...mono10, color: T.ink, margin: 0 }}>BUILD FROM PAST NEWSLETTERS</p>
+            <ol style={{ fontSize: 12.5, lineHeight: 1.45, margin: "8px 0 10px", paddingLeft: 18, color: "rgba(20,17,15,.75)" }}>
+              <li>Click a past newsletter to open it.</li>
+              <li>Press <strong>+ ADD</strong> on the parts you want. They go to the end of <strong>your newsletter</strong>.</li>
+              <li>Or <strong>start a new one from it</strong> and change what you need.</li>
+            </ol>
+            <div style={{ fontSize: 12, background: "rgba(144,47,138,.08)", borderRadius: 8, padding: "6px 10px", marginBottom: 10 }}>
+              Adding to: <strong>{subject.trim() || "Untitled newsletter"}</strong>
+              {addedNote && <span style={{ display: "block", color: T.olive, fontWeight: 700, marginTop: 2 }}>{addedNote}</span>}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {sent === null && <p style={{ fontSize: 12, margin: 0 }}>Loading…</p>}
+              {sent !== null && sent.length === 0 && <p style={{ fontSize: 12, margin: 0 }}>Couldn&rsquo;t load past newsletters from Resend just now.</p>}
+              {(sent ?? []).map((n) => {
+                const open = libOpen === n.id;
+                const saved = savedFor(n.name);
+                const queued = n.status !== "sent";
+                return (
+                  <div key={n.id} style={{ border: `1.5px solid ${open ? T.ink : "rgba(20,17,15,.18)"}`, borderRadius: 10, background: open ? T.cream : "#fff" }}>
+                    <button onClick={() => openInLibrary(n.id, n.name)} style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: 8, width: "100%", boxSizing: "border-box", padding: "8px 10px" }}>
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span style={{ display: "block", fontSize: 13, fontWeight: 700, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.name}</span>
+                        <span style={{ display: "block", fontSize: 11, color: "rgba(20,17,15,.55)" }}>{n.when ? `${queued ? "Goes out" : "Sent"} ${nzWhen(n.when)}` : queued ? "Scheduled" : "Sent"}</span>
+                      </span>
+                      <span style={{ fontSize: 14, flexShrink: 0 }}>{open ? "▾" : "▸"}</span>
+                    </button>
+                    {open && (
+                      <div style={{ padding: "0 10px 10px" }}>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
+                          {saved && <button onClick={() => openAsCopy(saved.id)} disabled={busy !== null} style={{ ...chip(true), padding: "4px 10px" }}>START A NEW ONE FROM THIS</button>}
+                          <button onClick={() => viewSent(n)} disabled={busy !== null} style={{ ...chip(false), padding: "4px 10px" }}>{busy === "view" ? "…" : "VIEW AS SENT"}</button>
+                          <button onClick={() => emailSentCopy(n.id)} disabled={busy !== null} title={`Send a copy to ${testEmail}`} style={{ ...chip(false), padding: "4px 10px" }}>{busy === "copy" ? "…" : "EMAIL ME"}</button>
+                        </div>
+                        {libBlocks === null && <p style={{ fontSize: 12, margin: 0 }}>Loading its sections…</p>}
+                        {libBlocks && libBlocks.length === 0 && <p style={{ fontSize: 12, margin: 0, color: "rgba(20,17,15,.6)" }}>This one wasn&rsquo;t made in HQ, so it can be viewed and emailed, but its sections can&rsquo;t be added.</p>}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                          {(libBlocks ?? []).map((b, i) => {
+                            const key = `${n.id}:${i}`;
+                            const done = addedIdx.includes(key);
+                            return (
+                              <div key={key} style={{ display: "flex", alignItems: "center", gap: 8, background: "#fff", border: "1px solid rgba(20,17,15,.15)", borderRadius: 8, padding: "6px 8px" }}>
+                                {b.type === "image" && b.url
+                                  ? <img src={b.url} alt="" loading="lazy" style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 6, flexShrink: 0 }} />
+                                  : <span style={{ ...mono10, color: T.purple, width: 40, flexShrink: 0, fontSize: 8.5 }}>{b.type.toUpperCase()}</span>}
+                                <span style={{ fontSize: 12, flex: 1, minWidth: 0, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{blockSummary(b as never)}</span>
+                                <button disabled={done} onClick={() => { addCopies([b]); setAddedIdx((a) => [...a, key]); }} style={{ ...chip(done), padding: "3px 8px", flexShrink: 0, minWidth: 74 }}>{done ? "ADDED ✓" : "+ ADD"}</button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {libBlocks && libBlocks.some((b) => b.type === "sessions") && <p style={{ fontSize: 11, color: "rgba(20,17,15,.5)", margin: "6px 0 0" }}>Session cards come in with their old sessions: tick this week&rsquo;s.</p>}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
         </div>
       </main>
 
       {viewer && (
         <div role="dialog" aria-modal="true" aria-label={viewer.title} onClick={() => setViewer(null)}
           style={{ position: "fixed", inset: 0, zIndex: 100, background: "rgba(20,17,15,.55)", display: "flex", justifyContent: "center", alignItems: "flex-start", padding: "24px 12px", overflowY: "auto" }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: viewer.sentId ? 1040 : 660, background: T.cream, borderRadius: 16, border: `2px solid ${T.ink}`, overflow: "hidden" }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 660, background: T.cream, borderRadius: 16, border: `2px solid ${T.ink}`, overflow: "hidden" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 12px", borderBottom: `2px solid ${T.ink}`, flexWrap: "wrap" }}>
               <p style={{ fontSize: 13, fontWeight: 700, margin: 0, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {addedNote
-                  ? <span style={{ color: T.olive }}>{addedNote}</span>
-                  : <>{viewer.sentId ? "As sent: " : "Preview: "}{viewer.title}</>}
+                {viewer.sentId ? "As sent: " : "Preview: "}{viewer.title}
               </p>
               {viewer.sentId
-                ? <button onClick={() => emailSentCopy(viewer.sentId!)} disabled={busy !== null} style={{ ...chip(false), padding: "4px 10px" }}>{busy === "copy" ? "…" : "EMAIL ME A COPY"}</button>
+                ? <>
+                    {viewer.savedId && <button onClick={async () => { const id = viewer.savedId!; setViewer(null); await openAsCopy(id); }} disabled={busy !== null} style={{ ...chip(false), padding: "4px 10px" }}>START A NEW ONE FROM THIS</button>}
+                    <button onClick={() => emailSentCopy(viewer.sentId!)} disabled={busy !== null} style={{ ...chip(false), padding: "4px 10px" }}>{busy === "copy" ? "…" : "EMAIL ME A COPY"}</button>
+                  </>
                 : <button onClick={() => call("test")} disabled={busy !== null} style={{ ...chip(false), padding: "4px 10px" }}>{busy === "test" ? "…" : "SEND TEST"}</button>}
               <button onClick={() => setViewer(null)} style={{ ...chip(true), padding: "4px 10px" }}>CLOSE</button>
             </div>
             {msg && <p style={{ fontSize: 12.5, margin: "8px 12px 0", color: msg.ok ? T.olive : T.red }}>{msg.text}</p>}
-            <div style={{ display: "flex", flexWrap: "wrap" }}>
-              {viewer.sentId && (
-                <div style={{ flex: "1 1 300px", maxWidth: "100%", padding: 12, borderRight: `2px solid ${T.ink}`, background: "#fff", maxHeight: "78vh", overflowY: "auto", boxSizing: "border-box" }}>
-                  <p style={{ ...mono10, color: T.ink, margin: "0 0 8px" }}>REUSE IT</p>
-                  {viewer.savedId && (
-                    <button onClick={async () => { const id = viewer.savedId!; setViewer(null); await openAsCopy(id); }} disabled={busy !== null}
-                      style={{ ...btn(T.ink, T.cream), width: "100%", marginBottom: 10 }}>USE THE WHOLE NEWSLETTER</button>
-                  )}
-                  {viewer.blocks === null && <p style={{ fontSize: 12, color: "rgba(20,17,15,.6)", margin: 0 }}>This one wasn&rsquo;t made in HQ, so it can be viewed and emailed, but not reused.</p>}
-                  {viewer.blocks && viewer.blocks.length > 0 && <p style={{ fontSize: 11.5, color: "rgba(20,17,15,.6)", margin: "0 0 8px" }}>Or add just the parts you want. They go to the end of your newsletter.</p>}
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {(viewer.blocks ?? []).map((b, i) => (
-                      <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid rgba(20,17,15,.15)", borderRadius: 8, padding: "6px 8px" }}>
-                        {b.type === "image" && b.url
-                          ? <img src={b.url} alt="" loading="lazy" style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 6, flexShrink: 0 }} />
-                          : <span style={{ ...mono10, color: T.purple, width: 40, flexShrink: 0, fontSize: 8.5 }}>{b.type.toUpperCase()}</span>}
-                        <span style={{ fontSize: 12, flex: 1, minWidth: 0, lineHeight: 1.35, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{blockSummary(b as never)}</span>
-                        <button disabled={addedIdx.includes(i)} onClick={() => { addCopies([b]); setAddedIdx((a) => [...a, i]); }} style={{ ...chip(addedIdx.includes(i)), padding: "3px 8px", flexShrink: 0, minWidth: 74 }}>{addedIdx.includes(i) ? "ADDED ✓" : "+ ADD"}</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <iframe title={viewer.title} srcDoc={viewer.html} sandbox="allow-popups allow-popups-to-escape-sandbox" style={{ flex: "1 1 360px", minWidth: 0, height: "78vh", border: 0, background: "#fff", display: "block" }} />
+            <div>
+              <iframe title={viewer.title} srcDoc={viewer.html} sandbox="allow-popups allow-popups-to-escape-sandbox" style={{ width: "100%", height: "78vh", border: 0, background: "#fff", display: "block" }} />
             </div>
           </div>
         </div>
