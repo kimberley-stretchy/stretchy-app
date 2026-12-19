@@ -114,7 +114,7 @@ export async function getAudienceName(audienceId: string): Promise<string | null
   }
 }
 
-export type ScheduledBroadcast = { id: string; name: string; scheduledAt: string };
+export type ScheduledBroadcast = { id: string; name: string; scheduledAt: string; audienceId: string | null };
 
 // Resend returns Postgres-style times ("2026-10-19 18:00:00+00"), which Safari
 // can't parse — normalise to ISO 8601.
@@ -128,14 +128,14 @@ export async function listScheduledBroadcasts(): Promise<ScheduledBroadcast[] | 
   const k = key();
   if (!k) return null;
   try {
-    const res = await fetch(`${API}/broadcasts`, { headers: { Authorization: `Bearer ${k}` } });
+    const res = await fetch(`${API}/broadcasts`, { headers: { Authorization: `Bearer ${k}` }, cache: "no-store" });
     if (!res.ok) return null;
     const body = await res.json().catch(() => ({}));
-    const rows: { id: string; name?: string; status?: string; scheduled_at?: string | null; sent_at?: string | null }[] = body?.data ?? [];
+    const rows: { id: string; name?: string; status?: string; audience_id?: string | null; scheduled_at?: string | null; sent_at?: string | null }[] = body?.data ?? [];
     return rows
       .filter((b) => b.status === "queued" || b.status === "scheduled" || (!!b.scheduled_at && !b.sent_at && b.status !== "sent" && b.status !== "draft"))
       .filter((b) => !!b.scheduled_at)
-      .map((b) => ({ id: b.id, name: b.name ?? "Newsletter", scheduledAt: toIso(b.scheduled_at as string) }))
+      .map((b) => ({ id: b.id, name: b.name ?? "Newsletter", scheduledAt: toIso(b.scheduled_at as string), audienceId: b.audience_id ?? null }))
       .sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   } catch {
     return null;
@@ -155,6 +155,49 @@ export async function cancelBroadcast(id: string): Promise<{ ok: boolean; error?
   } catch (error) {
     return { ok: false, error: String(error) };
   }
+}
+
+/** Where a broadcast is up to: its status and list, "gone" if it's been deleted, null if Resend couldn't say. */
+async function broadcastState(id: string): Promise<{ status: string; audienceId: string | null } | "gone" | null> {
+  const k = key();
+  if (!k) return null;
+  try {
+    const res = await fetch(`${API}/broadcasts/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${k}` }, cache: "no-store" });
+    if (res.status === 404) return "gone";
+    if (!res.ok) return null;
+    const b = await res.json().catch(() => null);
+    return b?.status ? { status: b.status, audienceId: b.audience_id ?? null } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Change a scheduled newsletter (its words, its time, or both). The new version
+ * is queued first and the old one removed second, so there's always exactly one
+ * to go out: if the old one can't be removed, the new one is taken back.
+ */
+export async function replaceScheduled(oldId: string, next: { subject: string; html: string; scheduledAt: string }): Promise<{ ok: boolean; id?: string; audienceId?: string; error?: string }> {
+  const old = await broadcastState(oldId);
+  if (old === null) return { ok: false, error: "Couldn't reach Resend just now. Nothing has changed: the original is still scheduled. Try again in a minute." };
+  if (old === "gone") return { ok: false, error: "That newsletter isn't scheduled any more, so nothing was changed. Refresh the page to see what's queued." };
+  if (old.status !== "scheduled") return { ok: false, error: "That newsletter is already going out or sent, so it can't be changed." };
+  if (!old.audienceId) return { ok: false, error: "Couldn't tell which list that newsletter goes to, so nothing was changed." };
+
+  const created = await sendBroadcast({ audienceId: old.audienceId, subject: next.subject, html: next.html, name: next.subject, scheduledAt: next.scheduledAt });
+  if (!created.ok || !created.id) return { ok: false, error: `Couldn't save the changes, so the original is still scheduled as it was. (${created.error ?? "Unknown error"})` };
+
+  const removed = await cancelBroadcast(oldId);
+  // The removal may have worked even if its reply got lost, so check before undoing.
+  if (removed.ok || (await broadcastState(oldId)) === "gone") return { ok: true, id: created.id, audienceId: old.audienceId };
+
+  const undone = await cancelBroadcast(created.id);
+  return {
+    ok: false,
+    error: undone.ok || (await broadcastState(created.id)) === "gone"
+      ? "Couldn't swap in the changes, so the original still goes out as it was."
+      : "IMPORTANT: both the old and new versions may be queued. Refresh this page and cancel one under SCHEDULED so it doesn't send twice.",
+  };
 }
 
 // ── Sent newsletters, read back from Resend (HQ → Newsletters → SENT) ───────

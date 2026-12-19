@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { applyFormat } from "@/lib/textFormat";
+import { nzLocalToISO } from "@/lib/nzTime";
 
 const T = {
   ink: "#14110F", cream: "#F7F0E8", olive: "#716F39", red: "#C6362E",
@@ -82,7 +83,10 @@ export default function NewslettersEditor() {
   const [audience, setAudience] = useState<"nz" | "au">("nz");
   const [lists, setLists] = useState<{ nz: ListInfo; au: ListInfo } | null>(null);
   const [subscribed, setSubscribed] = useState<number | null>(null);
-  const [scheduled, setScheduled] = useState<{ id: string; name: string; scheduledAt: string }[]>([]);
+  type Scheduled = { id: string; name: string; scheduledAt: string; audience?: "nz" | "au" };
+  const [scheduled, setScheduled] = useState<Scheduled[]>([]);
+  // Set while changing a newsletter that's already scheduled.
+  const [editing, setEditing] = useState<{ broadcastId: string; scheduledAt: string } | null>(null);
   const [scheduleDate, setScheduleDate] = useState("");
   const [scheduleTime, setScheduleTime] = useState("07:00");
   const [subject, setSubject] = useState("What's on at Stretchy 🌞");
@@ -117,7 +121,7 @@ export default function NewslettersEditor() {
   const uploadingFor = useRef<number | null>(null);
 
   // ── Drafts ────────────────────────────────────────────────────────────
-  type DraftMeta = { id: string; subject: string; updatedAt: string; status?: "draft" | "sent" | "scheduled"; sentAt?: string | null; sentTo?: number | null; scheduledFor?: string | null };
+  type DraftMeta = { id: string; subject: string; updatedAt: string; status?: "draft" | "sent" | "scheduled"; sentAt?: string | null; sentTo?: number | null; scheduledFor?: string | null; broadcastId?: string | null };
   const [drafts, setDrafts] = useState<DraftMeta[]>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [savedSnap, setSavedSnap] = useState<string | null>(null);
@@ -226,13 +230,15 @@ export default function NewslettersEditor() {
     setBusy(null);
   }
 
-  async function openDraft(id: string) {
-    if (unsaved && !confirm("You have unsaved changes. Open this draft anyway and lose them?")) return;
+  // True once it's open; false if you kept what you had, or it couldn't load.
+  async function openDraft(id: string): Promise<boolean> {
+    if (unsaved && !confirm("You have unsaved changes. Open this one anyway and lose them?")) return false;
+    let opened = false;
     setBusy("open"); setMsg(null);
     try {
       const res = await fetch(`/api/admin/newsletters/drafts?id=${encodeURIComponent(id)}`);
       const d = await res.json();
-      if (!res.ok || !d.draft?.data) { setMsg({ ok: false, text: d.error ?? "Couldn't open that draft." }); setBusy(null); return; }
+      if (!res.ok || !d.draft?.data) { setMsg({ ok: false, text: d.error ?? "Couldn't open that draft." }); setBusy(null); return false; }
       const x = d.draft.data;
       setSubject(x.subject ?? ""); setPreviewText(x.previewText ?? "");
       setClosingOn(x.closingOn !== false); setClosingLabel(x.closingLabel ?? "See everything that's on →"); setClosingUrl(x.closingUrl ?? "https://www.stretchyyoga.co.nz/sessions");
@@ -240,17 +246,60 @@ export default function NewslettersEditor() {
       // Fresh uids so new blocks added after loading never clash.
       const loaded: Block[] = (Array.isArray(x.blocks) ? x.blocks : []).map((b: Block) => ({ ...b, uid: UID++ }));
       setBlocks(loaded.length ? loaded : [{ uid: UID++, type: "text", text: "" }]);
-      setDraftId(id);
+      setDraftId(id); setEditing(null); opened = true;
       setSavedSnap(JSON.stringify({ ...x, blocks: loaded.map((b) => (b.type === "image" ? { ...b, uploading: false } : b)) }));
       setMsg({ ok: true, text: `Opened "${d.draft.subject}". Session cards for sessions that have since passed are dropped automatically.` });
       window.scrollTo({ top: 0, behavior: "smooth" });
+      document.querySelector(".nl-main")?.scrollTo({ top: 0, behavior: "smooth" });
     } catch { setMsg({ ok: false, text: "Couldn't open that draft." }); }
+    setBusy(null);
+    return opened;
+  }
+
+  // The saved copy behind a scheduled newsletter: the one filed with it, or
+  // (for ones scheduled before that was recorded) same subject and same time.
+  const savedForScheduled = (b: Scheduled) =>
+    drafts.find((d) => d.broadcastId === b.id) ??
+    drafts.find((d) => d.status === "scheduled" && d.subject.trim() === b.name.trim() && !!d.scheduledFor && Math.abs(+new Date(d.scheduledFor) - +new Date(b.scheduledAt)) < 60_000) ?? null;
+
+  async function editScheduled(b: Scheduled) {
+    const saved = savedForScheduled(b);
+    if (!saved) { setMsg({ ok: false, text: "That one doesn't have a saved copy in HQ, so it can't be edited. You can still cancel it." }); return; }
+    if (!(await openDraft(saved.id))) return;
+    const at = new Date(b.scheduledAt);
+    setScheduleDate(at.toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" }));
+    setScheduleTime(at.toLocaleTimeString("en-GB", { timeZone: "Pacific/Auckland", hour: "2-digit", minute: "2-digit" }));
+    setAudience(b.audience ?? "nz");
+    setEditing({ broadcastId: b.id, scheduledAt: b.scheduledAt });
+    setMsg(null);
+  }
+
+  // Save a scheduled newsletter's changes: swaps the queued one for this version.
+  async function saveScheduled() {
+    if (!editing || !draftId) return;
+    if (!scheduleDate || !scheduleTime) { setMsg({ ok: false, text: "Pick a date and time first." }); return; }
+    const newAt = nzLocalToISO(scheduleDate, scheduleTime);
+    if (!confirm(`Save your changes? This version goes out ${nzWhen(newAt)} NZ time, instead of the one scheduled for ${nzWhen(editing.scheduledAt)}.`)) return;
+    setBusy("schedule"); setMsg(null);
+    try {
+      const res = await fetch("/api/admin/newsletters", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload("schedule"), replaceId: editing.broadcastId }) });
+      const d = await res.json();
+      if (!res.ok) { setMsg({ ok: false, text: d.error ?? "Couldn't save the changes." }); loadStatus(); setBusy(null); return; }
+      setEditing({ broadcastId: d.id, scheduledAt: d.scheduledAt });
+      const kept = await fetch("/api/admin/newsletters/drafts", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: draftId, subject, data: snapshot(), status: "scheduled", sentAt: d.scheduledAt, scheduledFor: d.scheduledAt, broadcastId: d.id }),
+      }).catch(() => null);
+      if (kept?.ok) { setSavedSnap(snapJson); setMsg({ ok: true, text: `Saved. This version goes out ${nzWhen(d.scheduledAt)} NZ time 📅` }); }
+      else setMsg({ ok: false, text: `Your new version is scheduled for ${nzWhen(d.scheduledAt)}, but HQ couldn't keep its copy. Press SAVE CHANGES again before you leave this page.` });
+      loadStatus(); loadDrafts(); loadSent();
+    } catch { setMsg({ ok: false, text: "Lost the connection while saving. Refresh and check SCHEDULED before trying again." }); }
     setBusy(null);
   }
 
   // A sent newsletter opens as a new, unsaved draft, so the sent copy is never changed.
   async function openAsCopy(id: string) {
-    await openDraft(id);
+    if (!(await openDraft(id))) return;
     setDraftId(null);
     setSavedSnap(null);
     setMsg({ ok: true, text: "Opened a copy of a sent newsletter. Save it to keep it as a new draft." });
@@ -289,6 +338,7 @@ export default function NewslettersEditor() {
     setScheme("cream"); setHeading("What's on at Stretchy 🌞"); setHighlight(true);
     setBlocks([{ uid: UID++, type: "text", text: "" }]);
     setDraftId(null); setSavedSnap(null); setMsg(null);
+    if (editing) { setEditing(null); setScheduleDate(""); setScheduleTime("07:00"); }
   }
 
   function loadStatus() {
@@ -386,21 +436,21 @@ export default function NewslettersEditor() {
       const d = await res.json();
       if (!res.ok) setMsg({ ok: false, text: d.error ?? "Something went wrong." });
       else if (mode === "test") setMsg({ ok: true, text: `Test sent to ${testEmail} — check your inbox to preview it.` });
-      else if (mode === "schedule") { setMsg({ ok: true, text: `Scheduled for ${nzWhen(d.scheduledAt)} (NZ time) 📅 — receipt in your inbox. It’s now under SENT.` }); loadStatus(); await fileAsSent({ scheduledFor: d.scheduledAt ?? null }); }
-      else { setMsg({ ok: true, text: `Newsletter sent${d.sentTo != null ? ` to ${d.sentTo} contacts` : ""} 🎉 — receipt in your inbox. It’s now under SENT.` }); await fileAsSent({ sentTo: typeof d.sentTo === "number" ? d.sentTo : null }); }
+      else if (mode === "schedule") { setMsg({ ok: true, text: `Scheduled for ${nzWhen(d.scheduledAt)} (NZ time) 📅 — receipt in your inbox. You can still edit it under SCHEDULED.` }); loadStatus(); await fileAsSent({ scheduledFor: d.scheduledAt ?? null, broadcastId: d.id ?? null }); }
+      else { setMsg({ ok: true, text: `Newsletter sent${d.sentTo != null ? ` to ${d.sentTo} contacts` : ""} 🎉 — receipt in your inbox. It’s now under SENT.` }); await fileAsSent({ sentTo: typeof d.sentTo === "number" ? d.sentTo : null, broadcastId: d.id ?? null }); }
     } catch { setMsg({ ok: false, text: "Request failed." }); }
     setBusy(null);
   }
   // Keep a copy of exactly what went out, under SENT. The composer then starts
   // fresh, so later edits never change the sent record.
-  async function fileAsSent(o: { sentTo?: number | null; scheduledFor?: string | null }) {
+  async function fileAsSent(o: { sentTo?: number | null; scheduledFor?: string | null; broadcastId?: string | null }) {
     await fetch("/api/admin/newsletters/drafts", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         id: draftId ?? undefined, subject, data: snapshot(),
         status: o.scheduledFor ? "scheduled" : "sent",
         sentAt: o.scheduledFor ?? new Date().toISOString(),
-        sentTo: o.sentTo ?? null, scheduledFor: o.scheduledFor ?? null,
+        sentTo: o.sentTo ?? null, scheduledFor: o.scheduledFor ?? null, broadcastId: o.broadcastId ?? null,
       }),
     }).catch(() => null);
     setDraftId(null); setSavedSnap(null);
@@ -419,16 +469,24 @@ export default function NewslettersEditor() {
     const [y, m, d] = scheduleDate.split("-").map(Number);
     const label = `${new Date(y, m - 1, d).toLocaleDateString("en-NZ", { weekday: "long", day: "numeric", month: "long" })} at ${scheduleTime}`;
     const who = subscribed !== null ? `the ${audienceName ? `"${audienceName}" ` : ""}list (${subscribed} subscribers right now)` : "everyone opted in";
-    if (!confirm(`Schedule this newsletter to go to ${who} on ${label} NZ time?\n\nWhat you see now is what sends — session prices and spots are as of now.`)) return;
+    if (!confirm(`Schedule this newsletter to go to ${who} on ${label} NZ time?\n\nWhat you see now is what sends — session prices and places are as of now.`)) return;
     await call("schedule");
   }
 
   async function cancelScheduled(id: string, name: string) {
-    if (!confirm(`Cancel the scheduled newsletter "${name}"? It won't be sent.`)) return;
+    if (!confirm(`Cancel the scheduled newsletter "${name}"? It won't be sent. Your copy goes back to DRAFTS.`)) return;
+    const entry = scheduled.find((b) => b.id === id);
+    const saved = entry ? savedForScheduled(entry) : null;
     setBusy("cancel");
     const res = await fetch(`/api/admin/newsletters?id=${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => null);
     const d = res ? await res.json().catch(() => ({})) : {};
-    setMsg(res && res.ok ? { ok: true, text: `Cancelled "${name}".` } : { ok: false, text: d.error ?? "Couldn't cancel it — check Resend → Broadcasts." });
+    let inDrafts = false;
+    if (res?.ok) {
+      if (saved) inDrafts = !!(await fetch("/api/admin/newsletters/drafts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: saved.id, toDraft: true }) }).catch(() => null))?.ok;
+      if (editing?.broadcastId === id) setEditing(null);
+      loadDrafts(); loadSent();
+    }
+    setMsg(res && res.ok ? { ok: true, text: `Cancelled "${name}".${inDrafts ? " It's back in DRAFTS." : ""}` } : { ok: false, text: d.error ?? "Couldn't cancel it — check Resend → Broadcasts." });
     setBusy(null);
     loadStatus();
   }
@@ -470,17 +528,55 @@ export default function NewslettersEditor() {
 
             {/* What you're working on */}
             <div style={{ background: "#fff", border: `2px solid ${T.ink}`, borderRadius: 14, padding: "12px 14px", marginBottom: 14 }}>
-              <p style={{ ...mono10, margin: 0 }}>YOUR NEWSLETTER</p>
+              <p style={{ ...mono10, margin: 0, color: editing ? T.purple : mono10.color }}>{editing ? "EDITING A SCHEDULED NEWSLETTER" : "YOUR NEWSLETTER"}</p>
               <p style={{ fontSize: 16, fontWeight: 800, margin: "4px 0 2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{subject.trim() || "Untitled newsletter"}</p>
               <p style={{ fontSize: 12, margin: "0 0 10px", color: unsaved ? T.red : "rgba(20,17,15,.55)" }}>
-                {blocks.length} section{blocks.length === 1 ? "" : "s"} · {draftId ? (unsaved ? "unsaved changes" : "draft saved") : "not saved yet"}
+                {blocks.length} section{blocks.length === 1 ? "" : "s"} · {editing ? `goes out ${nzWhen(editing.scheduledAt)} NZ time${unsaved ? " · unsaved changes" : ""}` : draftId ? (unsaved ? "unsaved changes" : "draft saved") : "not saved yet"}
               </p>
+              {editing && (
+                <div style={{ marginBottom: 10 }}>
+                  <label style={mono10}>GOES OUT (NZ TIME · CHANGE TO RESCHEDULE)</label>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
+                    <input aria-label="Date it goes out" type="date" value={scheduleDate} min={new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" })} max={new Date(Date.now() + 29 * 864e5).toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" })} onChange={(e) => setScheduleDate(e.target.value)} style={{ ...field, width: 170, flex: "0 0 auto" }} />
+                    <input aria-label="Time it goes out" type="time" value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} style={{ ...field, width: 120, flex: "0 0 auto" }} />
+                  </div>
+                  <p style={{ fontSize: 12, color: "rgba(20,17,15,.6)", margin: "6px 0 0" }}>Nothing changes until you press SAVE CHANGES. Until then, the version already scheduled still goes out.</p>
+                </div>
+              )}
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button onClick={saveDraft} disabled={busy !== null} style={btn(T.ink, T.cream)}>{busy === "draft" ? "SAVING…" : draftId ? "SAVE DRAFT" : "SAVE AS DRAFT"}</button>
+                {editing
+                  ? <button onClick={saveScheduled} disabled={busy !== null} style={btn(T.ink, T.cream)}>{busy === "schedule" ? "SAVING…" : "SAVE CHANGES"}</button>
+                  : <button onClick={saveDraft} disabled={busy !== null} style={btn(T.ink, T.cream)}>{busy === "draft" ? "SAVING…" : draftId ? "SAVE DRAFT" : "SAVE AS DRAFT"}</button>}
                 <button onClick={previewCurrent} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>{busy === "preview" ? "…" : "PREVIEW"}</button>
-                <button onClick={newNewsletter} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>+ START A BLANK ONE</button>
+                <button onClick={newNewsletter} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>{editing ? "STOP EDITING" : "+ START A BLANK ONE"}</button>
               </div>
+              {msg && <p role="status" style={{ fontSize: 13, margin: "10px 0 0", color: msg.ok ? T.olive : T.red }}>{msg.text}</p>}
             </div>
+
+            {/* Queued for later: edit, reschedule or cancel */}
+            {scheduled.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <p style={{ ...mono10, margin: "0 0 6px" }}>SCHEDULED · {scheduled.length}</p>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {scheduled.map((b) => {
+                    const open = editing?.broadcastId === b.id;
+                    return (
+                      <div key={b.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", background: open ? "rgba(144,47,138,.08)" : "#fff", border: `2px solid ${T.ink}`, borderRadius: 12, padding: "10px 14px" }}>
+                        <div style={{ minWidth: 0, flex: "1 1 200px" }}>
+                          <p style={{ fontSize: 14, fontWeight: 700, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}{open ? " · editing" : ""}</p>
+                          <p style={{ fontSize: 12, color: "rgba(20,17,15,.6)", margin: "2px 0 0" }}>📅 Goes out {nzWhen(b.scheduledAt)} NZ time{b.audience === "au" ? " · Australia list" : ""}</p>
+                        </div>
+                        <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                          <button onClick={() => editScheduled(b)} disabled={busy !== null || open} style={{ ...chip(true), opacity: open ? 0.4 : 1 }}>EDIT / RESCHEDULE</button>
+                          <button onClick={() => cancelScheduled(b.id, b.name)} disabled={busy !== null} style={{ ...chip(false), color: T.red, borderColor: T.red }}>CANCEL</button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
 
             {drafts.some((d) => (d.status ?? "draft") === "draft") && (
               <details style={{ marginBottom: 12 }} open={!draftId}>
@@ -670,12 +766,12 @@ export default function NewslettersEditor() {
               Include the &ldquo;Welcome to the highlight of your week&rdquo; panel at the bottom
             </label>
 
-            <p style={{ fontSize: 12, color: "rgba(20,17,15,.55)", margin: "0 0 8px" }}>Send yourself a test to preview it in a real inbox, then send to the Audience.</p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
+            <p style={{ fontSize: 12, color: "rgba(20,17,15,.55)", margin: "0 0 8px" }}>Send yourself a test to preview it in a real inbox, {editing ? "then save your changes." : "then send to the Audience."}</p>
+            {!editing && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 10 }}>
               {([["nz", "New Zealand list"], ["au", "Australia list 🇦🇺"]] as const).map(([k, l]) => (
                 <button key={k} type="button" onClick={() => setAudience(k)} style={{ padding: "7px 14px", borderRadius: 999, border: `2px solid ${T.ink}`, background: audience === k ? T.ink : "transparent", color: audience === k ? T.cream : T.ink, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>{l}</button>
               ))}
-            </div>
+            </div>}
             {audience === "au" && lists && !lists.au.ready && (
               <p style={{ fontSize: 12.5, margin: "0 0 8px" }}>The Australia list isn&rsquo;t connected yet: create an Audience called &ldquo;Stretchy Australia&rdquo; in Resend and add its ID to Vercel as RESEND_AUDIENCE_ID_AU.</p>
             )}
@@ -690,9 +786,11 @@ export default function NewslettersEditor() {
               <input value={testEmail} onChange={(e) => setTestEmail(e.target.value)} style={{ ...field, width: 220, flex: "0 0 auto" }} />
               <button onClick={previewCurrent} disabled={busy !== null} style={{ ...btn("transparent", T.ink), border: `1.5px solid ${T.ink}` }}>{busy === "preview" ? "…" : "PREVIEW"}</button>
               <button onClick={() => call("test")} disabled={busy !== null} style={btn(T.yellow, T.ink)}>{busy === "test" ? "…" : "SEND TEST"}</button>
-              <button onClick={sendReal} disabled={busy !== null || !audienceReady} style={{ ...btn(T.olive, "#fff"), opacity: audienceReady ? 1 : 0.5 }}>{busy === "send" ? "SENDING…" : subscribed !== null ? `SEND TO ${subscribed}` : "SEND TO AUDIENCE"}</button>
+              {editing && <button onClick={saveScheduled} disabled={busy !== null} style={btn(T.ink, T.cream)}>{busy === "schedule" ? "SAVING…" : "SAVE CHANGES"}</button>}
+              {!editing && <button onClick={sendReal} disabled={busy !== null || !audienceReady} style={{ ...btn(T.olive, "#fff"), opacity: audienceReady ? 1 : 0.5 }}>{busy === "send" ? "SENDING…" : subscribed !== null ? `SEND TO ${subscribed}` : "SEND TO AUDIENCE"}</button>}
             </div>
-            {/* Schedule for later */}
+            {/* Schedule for later (while editing a scheduled one, the time is in the card at the top) */}
+            {!editing && <>
             <label style={mono10}>OR SCHEDULE IT (NZ TIME · UP TO 30 DAYS AHEAD)</label>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", margin: "4px 0 12px" }}>
               <input type="date" value={scheduleDate} min={new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" })} max={new Date(Date.now() + 29 * 864e5).toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" })} onChange={(e) => setScheduleDate(e.target.value)} style={{ ...field, width: 170, flex: "0 0 auto" }} />
@@ -701,27 +799,9 @@ export default function NewslettersEditor() {
                 {busy === "schedule" ? "SCHEDULING…" : "SCHEDULE"}
               </button>
             </div>
+            </>}
 
             {msg && <p style={{ fontSize: 13, color: msg.ok ? T.olive : T.red }}>{msg.text}</p>}
-
-            {scheduled.length > 0 && (
-              <div style={{ marginTop: 18 }}>
-                <label style={mono10}>SCHEDULED</label>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 6 }}>
-                  {scheduled.map((b) => (
-                    <div key={b.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, background: "#fff", border: `2px solid ${T.ink}`, borderRadius: 12, padding: "10px 14px" }}>
-                      <div style={{ minWidth: 0 }}>
-                        <p style={{ fontSize: 14, fontWeight: 700, margin: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.name}</p>
-                        <p style={{ fontSize: 12, color: "rgba(20,17,15,.6)", margin: "2px 0 0" }}>📅 {nzWhen(b.scheduledAt)} NZT</p>
-                      </div>
-                      <button onClick={() => cancelScheduled(b.id, b.name)} disabled={busy !== null} style={{ ...btn("transparent", T.red), border: `1.5px solid ${T.red}`, flexShrink: 0 }}>
-                        CANCEL
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
 
           {/* Library: build from past newsletters */}

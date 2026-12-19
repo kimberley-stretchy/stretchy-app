@@ -13,7 +13,7 @@ type ClientBlock =
   | { type: "divider"; line?: "ink" | "cream" }
   | { type: "button"; label?: string; url?: string }
   | { type: "sessions"; sessionIds?: string[] };
-import { sendBroadcast, sendTestNewsletter, getAudienceCount, getAudienceName, listScheduledBroadcasts, cancelBroadcast } from "@/lib/resendBroadcast";
+import { sendBroadcast, sendTestNewsletter, getAudienceCount, getAudienceName, listScheduledBroadcasts, cancelBroadcast, replaceScheduled } from "@/lib/resendBroadcast";
 import { nzLocalToISO } from "@/lib/nzTime";
 import { marketingConfigured } from "@/lib/resendAudience";
 import { notifyHQ } from "@/lib/notifyLifecycle";
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
     subscribed: count?.subscribed ?? null,
     au: { ready: !!auId, name: auName, subscribed: auCount?.subscribed ?? null },
     // Newsletters queued for later, soonest first.
-    scheduled: scheduled ?? [],
+    scheduled: (scheduled ?? []).map(({ audienceId: list, ...b }) => ({ ...b, audience: auId && list === auId ? "au" : "nz" })),
   });
 }
 
@@ -170,6 +170,28 @@ export async function POST(request: NextRequest) {
     return r.ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: r.error }, { status: 500 });
   }
 
+  // Changing one that's already scheduled: same list, new words and/or time.
+  const { replaceId } = body as { replaceId?: string };
+  if (replaceId) {
+    if (mode !== "schedule" || !scheduledAt) return NextResponse.json({ error: "Pick a date and time first." }, { status: 400 });
+    const r = await replaceScheduled(replaceId, { subject: subj, html, scheduledAt });
+    if (!r.ok) return NextResponse.json({ error: r.error }, { status: 500 });
+    const when = new Date(scheduledAt).toLocaleString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true });
+    await notifyHQ({
+      subject: `📅 Scheduled newsletter updated: ${subj}`,
+      scheme: "orange",
+      kicker: "Stretchy HQ · Newsletter updated",
+      heading: "Your changes are in 📅",
+      rows: [
+        `<strong>Subject:</strong> ${subj}`,
+        `🕘 Goes out <strong>${when}</strong> (NZT).`,
+        `This replaces the earlier version, which won't be sent.`,
+        `Change it again or cancel it in HQ → Newsletters → Scheduled.`,
+      ],
+    }).catch(() => {});
+    return NextResponse.json({ ok: true, id: r.id, scheduledAt });
+  }
+
   // mode === "send" (now) or "schedule" (later) — real broadcast to the Audience.
   // Which list: New Zealand (default) or Stretchy Australia.
   const toAustralia = (body as { audience?: string }).audience === "au";
@@ -192,7 +214,7 @@ export async function POST(request: NextRequest) {
         `<strong>Subject:</strong> ${subj}`,
         `🕘 Goes out <strong>${when}</strong> (NZT).`,
         count ? `To the subscribed contacts on the list at that time — ${count.subscribed} right now.` : `To the subscribed contacts on the list at that time.`,
-        `Changed your mind? Cancel it in HQ → Newsletters → Scheduled.`,
+        `Changed your mind? Edit, reschedule or cancel it in HQ → Newsletters → Scheduled.`,
       ],
     }).catch(() => {});
     return NextResponse.json({ ok: true, id: r.id, scheduledAt });
