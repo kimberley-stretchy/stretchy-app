@@ -18,15 +18,16 @@ type Status = "draft" | "sent" | "scheduled";
 type DraftFile = {
   id: string; subject: string; updatedAt: string; data: unknown;
   status?: Status; sentAt?: string | null; sentTo?: number | null; scheduledFor?: string | null;
+  broadcastId?: string | null; // the Resend broadcast it went out as (or is queued as)
 };
 
 // A small index of every draft's title, dates and status, so HQ's list is one
 // quick download instead of opening every draft. Rebuilt from the drafts
 // themselves whenever it's missing.
 const INDEX = "_index.json";
-type Meta = { id: string; subject: string; updatedAt: string; status: Status; sentAt: string | null; sentTo: number | null; scheduledFor: string | null };
-const metaOf = ({ id, subject, updatedAt, status, sentAt, sentTo, scheduledFor }: DraftFile): Meta =>
-  ({ id, subject, updatedAt, status: status ?? "draft", sentAt: sentAt ?? null, sentTo: sentTo ?? null, scheduledFor: scheduledFor ?? null });
+type Meta = { id: string; subject: string; updatedAt: string; status: Status; sentAt: string | null; sentTo: number | null; scheduledFor: string | null; broadcastId: string | null };
+const metaOf = ({ id, subject, updatedAt, status, sentAt, sentTo, scheduledFor, broadcastId }: DraftFile): Meta =>
+  ({ id, subject, updatedAt, status: status ?? "draft", sentAt: sentAt ?? null, sentTo: sentTo ?? null, scheduledFor: scheduledFor ?? null, broadcastId: broadcastId ?? null });
 
 async function readIndex(admin: ReturnType<typeof getAdmin>): Promise<Meta[] | null> {
   const { data } = await admin.storage.from(BUCKET).download(INDEX);
@@ -87,17 +88,20 @@ export async function GET(request: NextRequest) {
 }
 
 // POST — save a draft. { id?, subject, data, status?, sentAt?, sentTo?, scheduledFor? }.
-// No id = new draft. Or { id, markSent: true } to move an existing draft to SENT.
+// No id = new draft. Or { id, markSent: true } to move an existing draft to SENT,
+// or { id, toDraft: true } to put a cancelled scheduled one back in DRAFTS.
 export async function POST(request: NextRequest) {
   const authed = await requireAdmin(request);
   if ("error" in authed) return authed.error;
   const admin = getAdmin();
 
   const body = await request.json().catch(() => null);
-  if (body && body.markSent && validId(body.id)) {
+  if (body && (body.markSent || body.toDraft) && validId(body.id)) {
     const existing = await readDraft(admin, body.id);
     if (!existing) return NextResponse.json({ error: "Draft not found" }, { status: 404 });
-    const moved: DraftFile = { ...existing, status: "sent", sentAt: existing.sentAt ?? new Date().toISOString() };
+    const moved: DraftFile = body.toDraft
+      ? { ...existing, status: "draft", sentAt: null, sentTo: null, scheduledFor: null, broadcastId: null, updatedAt: new Date().toISOString() }
+      : { ...existing, status: "sent", sentAt: existing.sentAt ?? new Date().toISOString() };
     const { error } = await admin.storage.from(BUCKET).upload(`${body.id}.json`, new Blob([JSON.stringify(moved)], { type: "application/json" }), { upsert: true, contentType: "application/json" });
     if (!error) await touchIndex(admin, { put: moved });
     return error ? NextResponse.json({ error: error.message }, { status: 500 }) : NextResponse.json({ ok: true });
@@ -113,6 +117,7 @@ export async function POST(request: NextRequest) {
     sentAt: typeof body.sentAt === "string" ? body.sentAt : null,
     sentTo: typeof body.sentTo === "number" ? body.sentTo : null,
     scheduledFor: typeof body.scheduledFor === "string" ? body.scheduledFor : null,
+    broadcastId: typeof body.broadcastId === "string" ? body.broadcastId : null,
   };
   const json = JSON.stringify(draft);
   if (json.length > 2_000_000) return NextResponse.json({ error: "Draft is too large to save." }, { status: 400 });
