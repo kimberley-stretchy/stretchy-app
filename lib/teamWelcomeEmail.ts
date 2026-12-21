@@ -8,13 +8,9 @@ import { logEmail } from "@/lib/emailLog";
 // (including the authenticator app the team view asks for), what they'll see,
 // and a reminder to look after people's information. Copied to HQ.
 // Copy agreed with Kimberley, 27 Oct 2026. Green for everyone, "Before you
-// start" above the button, the website route to the team login (with a
-// picture), and a reversed-out privacy box: Kimberley, 21 Dec 2026.
+// start" above the button, the website route to the team login, and a
+// reversed-out privacy box: Kimberley, 21 Dec 2026.
 // ─────────────────────────────────────────────────────────────────────────────
-
-// The picture in "How to sign in" (public/email/). Mail clients don't follow
-// redirects for images, so this must be the canonical www host.
-const ASSET_BASE = process.env.TEAM_WELCOME_ASSET_BASE ?? "https://www.stretchyyoga.co.nz";
 
 // A filled box in the reverse colours (white panel, green text), for the
 // privacy reminder so it stands out.
@@ -52,7 +48,7 @@ export function renderTeamWelcome(p: { name: string; email: string; roles: strin
     ${box(sc, `
       ${label(sc, "How to sign in")}
       ${steps([
-        `Tap the button above, or go to <strong>${esc(loginShort)}</strong>.<br><strong>Coming from the website?</strong> Tap <strong>Log in</strong>, then under the big buttons tap <strong>Teacher, GEM or HQ? Log in here</strong>.<br><img src="${ASSET_BASE}/email/team-login-link.png" width="300" alt="On the Log in page, under the big buttons: Teacher, GEM or HQ? Log in here" style="display:block;width:100%;max-width:300px;height:auto;border:2px solid ${sc.text};border-radius:12px;margin:10px 0 4px;">`,
+        `Tap the button above, or go to <strong>${esc(loginShort)}</strong>.<br><strong>Coming from the website?</strong> Tap <strong>Log in</strong>, then under the big buttons tap <strong>Teacher, GEM or HQ? Log in here</strong>.`,
         `Use <strong>${esc(p.email)}</strong>. It’s the address your profile is linked to, so make sure you always use the same email address.`,
         `Tap <strong>Continue with Google</strong> if it’s a Google or Gmail address. Otherwise type your email and tap <strong>Send me a link</strong>, then open the link we email you. No password needed.`,
         `<strong>The first time only:</strong> you’ll see a QR code. Open your authenticator app, tap <strong>+</strong> and scan it, then type in the 6-digit code it shows. If you’re signing in on your phone and can’t scan the screen, the page also gives a key you can type into the app instead.`,
