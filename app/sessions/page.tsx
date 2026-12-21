@@ -1,4 +1,5 @@
 // Server component — fetches sessions at request time, no loading state
+import { popupOf } from "@/lib/popup";
 import type { Metadata } from "next";
 import { alwaysOnNow } from "@/lib/alwaysOn";
 import { createClient } from "@supabase/supabase-js";
@@ -85,7 +86,10 @@ async function getSessions(): Promise<DBSession[]> {
   });
 }
 
-export default async function SessionsPage() {
-  const sessions = await getSessions();
+export default async function SessionsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  const [sessions, { show }] = await Promise.all([getSessions(), searchParams]);
+  // "See summer pop-ups" on the home page: just the pop-ups, if any are on.
+  const pops = sessions.filter((s) => popupOf(s));
+  if (show === "popups" && pops.length) return <SessionsClient sessions={pops} popupsOnly />;
   return <SessionsClient sessions={sessions} />;
 }

@@ -116,6 +116,7 @@ function BuildAStretchyForm() {
   const [popIntro, setPopIntro] = useState("");
   const [popVenueShort, setPopVenueShort] = useState("");
   const [popOutdoors, setPopOutdoors] = useState(true);
+  const [popPerPerson, setPopPerPerson] = useState(0);
 
   useEffect(() => {
     if (!loadId) return;
@@ -164,6 +165,7 @@ function BuildAStretchyForm() {
           setPopIntro(pop.intro ?? "");
           setPopVenueShort(pop.venueShort ?? "");
           setPopOutdoors(!!pop.outdoors);
+          setPopPerPerson(Number(pop.perPerson) || 0);
         }
         if (s.repeat_frequency) setRepeatFrequency(s.repeat_frequency);
 
@@ -192,12 +194,15 @@ function BuildAStretchyForm() {
   const costLines = useMemo(
     () => [
       { role: "Teacher", name: teacherName || "Teacher (unassigned)", amount: teacherRate },
-      { role: "Venue", name: venueName || "Venue", amount: venueRate },
+      // Pop-ups where the venue gets a share of each ticket: the venue line is that share × a full room.
+      isPopup && popPerPerson > 0
+        ? { role: "Venue", name: `${venueName || "Venue"} ($${popPerPerson.toFixed(2)} × ${maxMats})`, amount: Math.round(popPerPerson * maxMats * 100) / 100 }
+        : { role: "Venue", name: venueName || "Venue", amount: venueRate },
       { role: "GEM", name: gemName || "GEM to come", amount: gemRate },
       { role: "Charity", name: charityName || "Charity", amount: charityRate },
       ...extraLines.map((l) => ({ role: "Other", name: l.name || "Cost line", amount: l.amount })),
     ],
-    [teacherName, teacherRate, venueName, venueRate, gemName, gemRate, charityName, charityRate, extraLines]
+    [teacherName, teacherRate, venueName, venueRate, gemName, gemRate, charityName, charityRate, extraLines, isPopup, popPerPerson, maxMats]
   );
 
   const costBase = costLines.reduce((s, l) => s + (Number(l.amount) || 0), 0);
@@ -213,7 +218,10 @@ function BuildAStretchyForm() {
   // Pop-ups often have no time-of-day part ("Kinship pop-up · Takapuna").
   const title = timeOfDay.trim() ? `${neighbourhood} | ${timeOfDay}` : neighbourhood;
   // Pop-up: how many people cover the costs at the set price.
-  const breakEven = popPrice > 0 ? Math.ceil(costBase / popPrice) : 0;
+  // With a per-person venue share, the fixed costs are covered by what's left of each ticket.
+  const perHeadLeft = popPrice - (popPerPerson > 0 ? popPerPerson : 0);
+  const fixedCosts = popPerPerson > 0 ? costBase - Math.round(popPerPerson * maxMats * 100) / 100 : costBase;
+  const breakEven = perHeadLeft > 0 ? Math.ceil(fixedCosts / perHeadLeft - 1e-9) : 0;
 
   // Cancel lives here (not on the sessions list), so it's never one tap away.
   async function cancelSession() {
@@ -252,7 +260,7 @@ function BuildAStretchyForm() {
         min_attendees: isPopup ? maxMats : minMats,
         max_attendees: maxMats,
         popup: isPopup
-          ? { price: popPrice, freeCancelHours: popCancelHours, drink: popDrink, photo: popPhoto, headline: popHeadline, intro: popIntro, venueShort: popVenueShort, outdoors: popOutdoors }
+          ? { price: popPrice, freeCancelHours: popCancelHours, drink: popDrink, photo: popPhoto, headline: popHeadline, intro: popIntro, venueShort: popVenueShort, outdoors: popOutdoors, ...(popPerPerson > 0 ? { perPerson: popPerPerson } : {}) }
           : null,
         social_stretch_venue: socialVenue,
         social_stretch_note: socialNote,
@@ -383,6 +391,7 @@ function BuildAStretchyForm() {
                   <NumberField label="SET PRICE (INCL GST)" value={popPrice} step={1} prefix="$" onChange={(v) => setPopPrice(Math.max(0, v))} />
                   <NumberField label="FREE TO CANCEL UP TO (HRS BEFORE)" value={popCancelHours} onChange={(v) => setPopCancelHours(Math.min(72, Math.max(1, v)))} />
                 </div>
+                <NumberField label="VENUE GETS PER PERSON (INCL GST, 0 IF A FLAT FEE)" value={popPerPerson} step={0.25} prefix="$" onChange={(v) => setPopPerPerson(Math.max(0, v))} />
                 <Pill value={popDrink} onChange={setPopDrink} placeholder="Included in the ticket, e.g. coffee, matcha or tea (optional)" />
                 <Pill value={popVenueShort} onChange={setPopVenueShort} placeholder="Venue short name, e.g. Kinship (gets first names on the morning)" />
                 <Pill value={popPhoto} onChange={setPopPhoto} placeholder="Photo, e.g. /images/marketing/kinship-popup.jpg" />

@@ -214,12 +214,26 @@ const PLACEHOLDER_SUGGESTIONS: MarketingSuggestion[] = [
   { id: "placeholder-mt-eden", session_type: "yoga", preferred_neighbourhood: "Mt Eden", preferred_time: "Lunch", notes: "Weekday · slow flow · 45 min · juice after", vote_count: 14, isPlaceholder: true },
 ];
 
+/** Any live, upcoming summer pop-up (lib/popup.ts)? Drafts don't count. */
+async function hasLivePopups(): Promise<boolean> {
+  const { data, error } = await getAdmin()
+    .from("sessions")
+    .select("id")
+    .not("popup", "is", null)
+    .in("state", ["open", "confirmed"])
+    .eq("is_draft", false)
+    .gt("starts_at", new Date().toISOString())
+    .limit(1);
+  return !error && (data ?? []).length > 0;
+}
+
 export default async function HomePage() {
-  const [{ open, notify }, suggestions, fundTotal, lastSession] = await Promise.all([
+  const [{ open, notify }, suggestions, fundTotal, lastSession, hasPopups] = await Promise.all([
     getUpcomingSessions(),
     getTopSuggestions(),
     getFundTotal(),
     getLastSession().catch(() => null),
+    hasLivePopups(),
   ]);
 
   const sessionsToShow =
@@ -258,7 +272,7 @@ export default async function HomePage() {
     <main className="bg-cream">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <MarketingNav />
-      <Hero />
+      <Hero popups={hasPopups} />
       <WhatStretchyIs />
       <HowItWorks lastSession={lastSession} />
       <WhatsOnNext sessions={sessionsToShow} notifySessions={notify} />

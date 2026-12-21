@@ -1,6 +1,8 @@
 import Image from "next/image";
 
-export default function Hero() {
+export default function Hero({ popups = false }: { popups?: boolean }) {
+  // Summer pop-ups (lib/popup.ts): shown only while there's one to book.
+  const popupBtn = "inline-flex items-center justify-center bg-transparent text-cream border-2 border-cream rounded-pill font-bold";
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] bg-purple text-cream items-center">
       <div className="order-2 lg:order-1 px-[18px] py-[26px] pb-[22px] lg:p-[60px_44px] flex flex-col gap-4 lg:gap-[26px] justify-center">
@@ -18,6 +20,11 @@ export default function Hero() {
           <a href="#whats-on" className="inline-flex items-center justify-center h-12 bg-yellow text-ink border-2 border-cream rounded-pill text-[15px] font-bold">
             See what&rsquo;s on
           </a>
+          {popups && (
+            <a href="/sessions?show=popups" className={`${popupBtn} h-12 text-[15px]`}>
+              See summer pop-ups
+            </a>
+          )}
           <div className="flex gap-2">
             <a href="#about" className="flex-1 inline-flex items-center justify-center h-12 bg-transparent text-cream border-2 border-cream rounded-pill text-[13px] font-bold">
               What&rsquo;s Stretchy?
@@ -32,6 +39,11 @@ export default function Hero() {
           <a href="#whats-on" className="inline-flex items-center justify-center bg-yellow text-ink border-2 border-cream rounded-pill h-11 px-[22px] text-sm font-bold whitespace-nowrap">
             See what&rsquo;s on
           </a>
+          {popups && (
+            <a href="/sessions?show=popups" className={`${popupBtn} h-11 px-[22px] text-sm whitespace-nowrap`}>
+              See summer pop-ups
+            </a>
+          )}
           <a href="#about" className="inline-flex items-center justify-center bg-transparent text-cream border-2 border-cream rounded-pill h-11 px-[22px] text-sm font-bold whitespace-nowrap">
             What&rsquo;s Stretchy?
           </a>

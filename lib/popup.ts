@@ -28,6 +28,8 @@ export type Popup = {
   venueShort?: string;
   /** Outside: adds the weather call and "yoga outside". */
   outdoors?: boolean;
+  /** What the venue gets per ticket, incl. GST (Kinship: $15 + GST = $17.25). HQ only. */
+  perPerson?: number;
 };
 
 /** A session's pop-up setting, or null for a usual session. Tolerates junk. */

@@ -71,8 +71,13 @@ function PopupCard({ s }: { s: DBSession }) {
     <Link href={`/sessions/${s.id}`} className="block group">
       <div className="bg-white rounded-card border-2 border-ink overflow-hidden">
         {p.photo && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={p.photo} alt="" className="block w-full h-44 object-cover border-b-2 border-ink" />
+          <div className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={p.photo} alt="" className="block w-full h-44 object-cover border-b-2 border-ink" />
+            <span className="absolute top-3 right-3 font-mono text-[11px] font-extrabold tracking-wide px-2.5 py-1 rounded-pill" style={{ backgroundColor: "#716F39", color: "#FFFFFF" }}>
+              {full ? "FULL" : "SUMMER POP-UP"}
+            </span>
+          </div>
         )}
         <div className="p-4 flex flex-col gap-1">
           <h2 className="font-display font-bold text-ink leading-tight m-0" style={{ fontSize: "22px" }}>{s.title}</h2>
@@ -152,7 +157,7 @@ function SessionCard({ s }: { s: DBSession }) {
   );
 }
 
-export default function SessionsClient({ sessions }: { sessions: DBSession[] }) {
+export default function SessionsClient({ sessions, popupsOnly = false }: { sessions: DBSession[]; popupsOnly?: boolean }) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -169,10 +174,12 @@ export default function SessionsClient({ sessions }: { sessions: DBSession[] }) 
 
       <section className="px-5 pb-4 max-w-lg mx-auto">
         <h1 className="font-display font-bold text-ink" style={{ fontSize: "clamp(40px,11vw,54px)", letterSpacing: "-0.03em", lineHeight: "1.0" }}>
-          Pick your<br />stretch.
+          {popupsOnly ? <>Summer<br />pop-ups.</> : <>Pick your<br />stretch.</>}
         </h1>
         <p className="text-muted text-sm mt-2">
-          {sessions.length === 0
+          {popupsOnly
+            ? <>{sessions.length} coming up. <Link href="/sessions" className="text-ink font-semibold underline underline-offset-2">See all sessions</Link></>
+            : sessions.length === 0
             ? "No sessions yet — check back soon."
             : `${sessions.length} session${sessions.length !== 1 ? "s" : ""} coming up.`}
         </p>
