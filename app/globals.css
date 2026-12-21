@@ -230,3 +230,19 @@ input[type="number"]::-webkit-outer-spin-button {
 input[type="number"] {
   -moz-appearance: textfield;
 }
+
+/* Summer banner (components/SummerBanner.tsx): one slow line that loops. Two
+   copies of the message side by side; sliding by one copy's width loops
+   seamlessly. Pauses on hover / keyboard focus; still for reduced motion. */
+.summer-banner { overflow: hidden; white-space: nowrap; font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: 14px; line-height: 1; border-bottom: 2px solid #14110F; }
+.summer-banner__track { display: inline-flex; padding: 9px 0; animation: summer-banner-scroll 38s linear infinite; }
+.summer-banner__item { padding: 0 3rem; }
+.summer-banner:hover .summer-banner__track,
+.summer-banner:focus-within .summer-banner__track { animation-play-state: paused; }
+@keyframes summer-banner-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .summer-banner { white-space: normal; text-align: center; line-height: 1.35; }
+  .summer-banner__track { display: block; animation: none; padding: 9px 16px; }
+  .summer-banner__item { padding: 0; }
+  .summer-banner__item[aria-hidden="true"] { display: none; }
+}

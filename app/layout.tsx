@@ -4,6 +4,7 @@ import "./globals.css";
 import CookieNotice from "@/components/CookieNotice";
 import AuthReturn from "@/components/AuthReturn";
 import AustraliaPopup from "@/components/AustraliaPopup";
+import SummerBanner from "@/components/SummerBanner";
 
 // Without this, some Android browsers (Chrome/Samsung Internet's "force dark
 // theme" setting) auto-invert the whole page to a dark palette on devices
@@ -52,6 +53,7 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-dvh bg-cream antialiased flex flex-col">
+        <SummerBanner />
         <main className="flex-1">{children}</main>
         <CookieNotice />
         <AuthReturn />
