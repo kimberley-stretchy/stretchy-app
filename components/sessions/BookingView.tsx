@@ -15,6 +15,8 @@ import { heldHeadline, priceRow, bringNote, moreToGoAhead, inAndRoom, untilPrice
 import { locationTheme } from "@/lib/locationColours";
 import { useIsPhone, smsLink, whatsappLink } from "@/components/ShareRow";
 import { sessionShareMessage, mailtoLink } from "@/lib/shareMessage";
+import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
+import { popupOf, popupPrice, freeCancelHours } from "@/lib/popup";
 
 // Manage my booking — what someone holding a place sees. Purely presentational:
 // the page (app/hold/[id]) loads the session and owns cancelling; this draws it.
@@ -48,6 +50,7 @@ export type BookingSession = {
   gemName?: string | null;
   my_hold_quantity?: number;
   my_card_failed?: boolean;
+  popup?: unknown;
 };
 
 export const BOOKING_INK = "#14110F";
@@ -102,9 +105,21 @@ export default function BookingView({
   // Past the minimum: lead with the price right now, keep the cap beside it.
   const nowPrice = priceRightNow(session.cost_base, session.revenue_target, session.min_attendees, holds);
   const dropped = priceHasDropped(nowPrice, maxPrice);
+  const pop = popupOf(session);
   const price = dropped
     ? { bold: capRow.bold, greyLead: `${capRow.greyLead ? `${capRow.greyLead} ` : ""}Current ${formatPrice(nowPrice)}${myQty > 1 ? " each" : ""}.` }
     : capRow;
+  // Pop-up · set price: one price, the drink included, no price-drop lines.
+  const popupPriceRow = pop
+    ? {
+        bold: myQty > 1 ? `${popupPrice({ ...pop, price: pop.price * myQty })} for your ${myQty} places` : popupPrice(pop),
+        grey: [
+          myQty > 1 ? `${popupPrice(pop)} per person.` : null,
+          pop.drink ? `Your ${pop.drink} is included in your ticket.` : null,
+          `We’ll charge your card 30 minutes before. Free to cancel up to ${freeCancelHours(session)} hours before.`,
+        ].filter(Boolean).join(" "),
+      }
+    : null;
   // Always going ahead (lib/alwaysOn.ts): no "more to go ahead", it's on.
   const ao = alwaysOn(session.starts_at);
   const need = before36 && !ao ? moreToGoAhead(holds, session.min_attendees) : null;
@@ -176,19 +191,21 @@ export default function BookingView({
               session.social_stretch_venue && {
                 label: t.endTime,
                 bold: `Social Stretch at ${session.social_stretch_venue.split("·")[0].trim()}`,
-                grey: "Coffee and chats. Pay your own way.",
+                grey: pop?.drink ? `Your ${pop.drink} is included, plus chats.` : "Coffee and chats. Pay your own way.",
               },
-              { label: "Price now", bold: price.bold, grey: priceGrey },
+              popupPriceRow
+                ? { label: "Price", bold: popupPriceRow.bold, grey: popupPriceRow.grey }
+                : { label: "Price now", bold: price.bold, grey: priceGrey },
             ]}
           />
 
-          <div className="mt-1.5 mb-0.5" role="img" aria-label={`${holds} of ${session.max_attendees} places held, goes ahead at ${session.min_attendees}`}>
+          <div className="mt-1.5 mb-0.5" role="img" aria-label={pop ? `${holds} of ${session.max_attendees} places held` : `${holds} of ${session.max_attendees} places held, goes ahead at ${session.min_attendees}`}>
             <CapacityPips
-              min={session.min_attendees}
+              min={pop ? 0 : session.min_attendees}
               max={session.max_attendees}
               held={holds}
               accent={locationTheme(session).accent}
-              showMinLine
+              showMinLine={!pop}
               pipClassName="flex-1 self-center aspect-square max-w-[11px] rounded-full border-[1.5px]"
             />
           </div>
@@ -213,7 +230,7 @@ export default function BookingView({
               style={{ background: INK, color: YELLOW }}
               onClick={() => copyShareLink(shareUrl, "Link copied. Send it to a mate!")}
             >
-              Copy invite link · {formatPrice(maxPrice)} max
+              Copy invite link · {pop ? popupPrice(pop) : `${formatPrice(maxPrice)} max`}
             </button>
             <div className="grid grid-cols-3 gap-2">
               {[
@@ -252,7 +269,13 @@ export default function BookingView({
         {cancelArea}
 
         {/* 4. Links */}
-        <PolicyLinks className="m-0 text-[13px] flex flex-wrap gap-x-[14px] gap-y-1.5 [&>span[aria-hidden]]:hidden font-bold text-ink/60" />
+        {pop ? (
+          <p className="m-0 text-[13px] font-bold text-ink/60">
+            <NewTabLink href={CANCELLATION_POLICY_HREF}>Cancellation policy</NewTabLink>
+          </p>
+        ) : (
+          <PolicyLinks className="m-0 text-[13px] flex flex-wrap gap-x-[14px] gap-y-1.5 [&>span[aria-hidden]]:hidden font-bold text-ink/60" />
+        )}
         <p className="m-0 text-[13px] font-bold text-ink/60 flex flex-wrap gap-x-[14px] gap-y-1.5">
           <a href={googleCalendarUrl(calendarEvent)} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
             Add to Google Calendar <span aria-hidden>↗</span>

@@ -82,6 +82,10 @@ async function keptAliveIds(admin: ReturnType<typeof getAdmin>, ids: string[]): 
   for (const r of times ?? []) if (alwaysOn(r.starts_at as string)) out.add(r.id as string);
   const { data, error } = await admin.from("sessions").select("id").in("id", ids).not("keep_alive_at", "is", null);
   if (!error) for (const r of data ?? []) out.add(r.id as string);
+  // Pop-ups (lib/popup.ts) have no minimum: they always go ahead (weather
+  // call-offs are done by hand in HQ). Tolerant of the column not existing yet.
+  const { data: pops, error: popErr } = await admin.from("sessions").select("id").in("id", ids).not("popup", "is", null);
+  if (!popErr) for (const r of pops ?? []) out.add(r.id as string);
   return out;
 }
 

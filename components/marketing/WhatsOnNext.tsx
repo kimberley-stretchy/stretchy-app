@@ -7,6 +7,7 @@ import { roomLabel } from "@/lib/places";
 import { phase, formatDay, formatTimeRange } from "@/lib/sessionTimes";
 import { locationTheme } from "@/lib/locationColours";
 import PriceEnds from "@/components/PriceEnds";
+import { popupOf, popupPrice } from "@/lib/popup";
 
 export type MarketingSession = {
   id: string;
@@ -25,6 +26,7 @@ export type MarketingSession = {
   teacher_name?: string | null;
   state?: string;
   isPlaceholder?: boolean;
+  popup?: unknown;
 };
 
 const CARD_PHOTOS = ["/images/marketing/arriving-honey-sundays.jpg", "/images/marketing/inside-honey-sundays.jpg"];
@@ -63,7 +65,9 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
   const accentText = theme?.textAccent ?? accent;
   const onAccent = theme?.onAccent ?? "#F7F0E8";
   const own = s.isPlaceholder ? null : placePhoto(s);
-  const photo = own?.src ?? CARD_PHOTOS[index % CARD_PHOTOS.length];
+  // Pop-up · set price (lib/popup.ts): its own photo, one price, no price drop.
+  const pop = s.isPlaceholder ? null : popupOf(s);
+  const photo = pop?.photo ?? own?.src ?? CARD_PHOTOS[index % CARD_PHOTOS.length];
   const start = new Date(s.starts_at);
   const end = s.duration_mins ? new Date(start.getTime() + s.duration_mins * 60 * 1000) : null;
   const dayShort = s.isPlaceholder ? "" : start.toLocaleDateString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "short" }).toUpperCase();
@@ -82,7 +86,8 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
   const label = roomLabel(holds, s.min_attendees, s.max_attendees, confirmed).toUpperCase();
   // The photo pill stays short; the long "…then the price drops" line sits above the dots.
   const underMin = confirmed && holds < s.min_attendees;
-  const pill = underMin ? "GOING AHEAD ✓" : label;
+  const full = holds >= s.max_attendees;
+  const pill = pop ? (full ? "FULL" : "POP-UP") : underMin ? "GOING AHEAD ✓" : label;
   // The big price is the most this person can pay: the at-minimum price until
   // 36 hrs out, the current price after (lib/pricing.ts → maxPriceToPromise).
   const price = maxPriceToPromise(s.cost_base, s.revenue_target, s.min_attendees, holds, phase(s.starts_at, s.state) === "before36");
@@ -107,7 +112,7 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
           width={640}
           height={260}
           className="block w-full h-[180px] lg:h-[260px] object-cover"
-          style={own ? { objectPosition: own.position } : undefined}
+          style={own && !pop ? { objectPosition: own.position } : undefined}
         />
         {showPlaceholderOverlay && (
           <div className="absolute inset-0 flex items-center justify-center bg-ink/50 pointer-events-none">
@@ -134,7 +139,7 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
       <div className="p-4 pb-[18px] lg:p-[24px_26px_26px] flex flex-col gap-[13px] lg:gap-4 flex-1">
         <div>
           <div className="font-display text-[26px] lg:text-[34px] leading-[.98] lg:leading-[.95]">
-            {s.location_name.toUpperCase()} <span className="text-ink/30">|</span> {timeOfDay(s.starts_at)}
+            {pop ? (s.title ?? s.location_name).toUpperCase() : <>{s.location_name.toUpperCase()} <span className="text-ink/30">|</span> {timeOfDay(s.starts_at)}</>}
           </div>
           <div className="font-mono text-[12.5px] lg:text-[14px] font-extrabold tracking-[0.09em] lg:tracking-[0.1em] text-ink/75 mt-1.5 lg:mt-2">
             {timeRange.toUpperCase()}{durationLabel ? ` · ${durationLabel}` : ""} &middot; ALL LEVELS
@@ -164,8 +169,10 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
 
         <div className="flex items-end justify-between gap-3.5">
           <div>
-            <div className="font-mono text-[32px] lg:text-[42px] font-extrabold leading-none">{formatPrice(price)}</div>
-            <div className="text-[11px] lg:text-xs font-semibold text-ink/55 mt-1">max per person &middot; incl. GST</div>
+            <div className="font-mono text-[32px] lg:text-[42px] font-extrabold leading-none">{pop ? popupPrice(pop) : formatPrice(price)}</div>
+            <div className="text-[11px] lg:text-xs font-semibold text-ink/55 mt-1">
+              {pop ? (pop.drink ? `${pop.drink} included` : "per person · incl. GST") : <>max per person &middot; incl. GST</>}
+            </div>
           </div>
           <Link
             href={s.isPlaceholder ? "/sessions" : `/sessions/${s.id}`}
@@ -177,11 +184,11 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
 
         <div className="mt-auto">
           <div className="flex justify-between gap-2.5 font-mono text-[9px] lg:text-[10px] font-extrabold tracking-[0.11em] lg:tracking-[0.12em] text-ink/50 mb-1.5">
-            <span>{label}</span>
+            <span>{pop ? (full ? "FULL" : `${holds} IN`) : label}</span>
             <span>{s.max_attendees} MAX</span>
           </div>
-          <CapacityPips min={s.min_attendees} max={s.max_attendees} held={holds} accent={accent} showMinLine />
-          <PriceEnds
+          <CapacityPips min={pop ? 0 : s.min_attendees} max={s.max_attendees} held={holds} accent={accent} showMinLine={!pop} />
+          {!pop && <PriceEnds
             className="font-mono text-[9px] lg:text-[10px] font-extrabold tracking-[0.11em] lg:tracking-[0.12em] text-ink/50 mt-1.5"
             openingPrice={openingPrice}
             floorPrice={floorPrice}
@@ -189,7 +196,7 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
             held={holds}
             max={s.max_attendees}
             minLine={{ min: s.min_attendees, price: openingPrice }}
-          />
+          />}
         </div>
       </div>
     </div>

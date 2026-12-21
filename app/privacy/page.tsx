@@ -63,6 +63,7 @@ export default function PrivacyPage() {
               <li><strong>The mate who invited you</strong> — they see how many people joined through their link, never who</li>
               <li><strong>The mate who shouted you a place</strong> — we tell them when you claim it, or if you let them know you can&rsquo;t make it, using your first name only</li>
               <li><strong>The mate you shouted</strong> — they see your first name and any note you add, never what you paid</li>
+              <li><strong>The caf&eacute; at a pop-up</strong> — for pop-ups where your drink is included (like Stretchy at Kinship), we send the caf&eacute; your first name on the morning so they know who&rsquo;s on the coffee tab. That&rsquo;s all they get, and we ask them to delete it after the day</li>
             </ul>
             <p className="text-muted mt-2">We do not knowingly sell your data, and we do not use it for advertising.</p>
             <p className="text-muted mt-2">Some of the services above store data outside New Zealand. We choose providers who meet strong privacy and security standards wherever they&rsquo;re based, in line with our obligations under the Privacy Act around sending information overseas.</p>

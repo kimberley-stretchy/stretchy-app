@@ -63,6 +63,11 @@ async function getSessions(): Promise<DBSession[]> {
     .in("session_id", sessionIds)
     .eq("state", "active");
 
+  // Pop-up · set price settings (lib/popup.ts), read separately so the list
+  // still loads if that column hasn't been added yet.
+  const { data: pops, error: popErr } = await supabase.from("sessions").select("id, popup").in("id", sessionIds).not("popup", "is", null);
+  const popupById = new Map<string, unknown>(popErr ? [] : (pops ?? []).map((r) => [r.id as string, r.popup]));
+
   const holdCounts: Record<string, number> = {};
   (holds ?? []).forEach(h => {
     holdCounts[h.session_id] = (holdCounts[h.session_id] ?? 0) + (h.quantity ?? 1);
@@ -73,6 +78,7 @@ async function getSessions(): Promise<DBSession[]> {
     return {
       ...s,
       current_holds: holdCounts[s.id] ?? 0,
+      popup: popupById.get(s.id) ?? null,
       // Unassigned sessions sit on the HQ placeholder host — don't show that as the teacher.
       teacher_name: host?.email?.toLowerCase() === "kimberley@stretchyyoga.co.nz" ? null : host?.name?.trim() || null,
     };

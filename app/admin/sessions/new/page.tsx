@@ -106,6 +106,16 @@ function BuildAStretchyForm() {
 
   const [isRepeat, setIsRepeat] = useState(false);
   const [repeatFrequency, setRepeatFrequency] = useState("Weekly");
+  // Pop-up · set price (lib/popup.ts): one price, drink included, 24-hr free cancel.
+  const [isPopup, setIsPopup] = useState(false);
+  const [popPrice, setPopPrice] = useState(30);
+  const [popCancelHours, setPopCancelHours] = useState(24);
+  const [popDrink, setPopDrink] = useState("coffee, matcha or tea");
+  const [popPhoto, setPopPhoto] = useState("/images/marketing/kinship-popup.jpg");
+  const [popHeadline, setPopHeadline] = useState("");
+  const [popIntro, setPopIntro] = useState("");
+  const [popVenueShort, setPopVenueShort] = useState("");
+  const [popOutdoors, setPopOutdoors] = useState(true);
 
   useEffect(() => {
     if (!loadId) return;
@@ -143,6 +153,18 @@ function BuildAStretchyForm() {
         setTeacherId(s.host_id ?? "");
         setGemId(s.gem_host_id ?? "");
         setIsRepeat(!!s.is_repeat);
+        const pop = s.popup && typeof s.popup === "object" ? s.popup : null;
+        setIsPopup(!!pop);
+        if (pop) {
+          if (pop.price) setPopPrice(pop.price);
+          setPopCancelHours(pop.freeCancelHours ?? 24);
+          setPopDrink(pop.drink ?? "");
+          setPopPhoto(pop.photo ?? "");
+          setPopHeadline(pop.headline ?? "");
+          setPopIntro(pop.intro ?? "");
+          setPopVenueShort(pop.venueShort ?? "");
+          setPopOutdoors(!!pop.outdoors);
+        }
         if (s.repeat_frequency) setRepeatFrequency(s.repeat_frequency);
 
         const lines: { role: string; name: string; amount: number }[] = Array.isArray(s.cost_lines) ? s.cost_lines : [];
@@ -188,7 +210,10 @@ function BuildAStretchyForm() {
   const spotsToGoAhead = Math.max(0, minMats - simulateN);
   const spotsLeft = Math.max(0, maxMats - simulateN);
   const goingAhead = simulateN >= minMats;
-  const title = `${neighbourhood} | ${timeOfDay}`;
+  // Pop-ups often have no time-of-day part ("Kinship pop-up · Takapuna").
+  const title = timeOfDay.trim() ? `${neighbourhood} | ${timeOfDay}` : neighbourhood;
+  // Pop-up: how many people cover the costs at the set price.
+  const breakEven = popPrice > 0 ? Math.ceil(costBase / popPrice) : 0;
 
   // Cancel lives here (not on the sessions list), so it's never one tap away.
   async function cancelSession() {
@@ -223,8 +248,12 @@ function BuildAStretchyForm() {
         bring_note: bringNote.trim() || null,
         revenue_target: revenueTarget,
         currency,
-        min_attendees: minMats,
+        // Pop-ups have no minimum; the database also keeps it equal to the max.
+        min_attendees: isPopup ? maxMats : minMats,
         max_attendees: maxMats,
+        popup: isPopup
+          ? { price: popPrice, freeCancelHours: popCancelHours, drink: popDrink, photo: popPhoto, headline: popHeadline, intro: popIntro, venueShort: popVenueShort, outdoors: popOutdoors }
+          : null,
         social_stretch_venue: socialVenue,
         social_stretch_note: socialNote,
         venue_instagram: venueInstagram || null,
@@ -338,6 +367,40 @@ function BuildAStretchyForm() {
             </div>
           </Section>
 
+          <Section label="SESSION TYPE">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {[{ v: false, l: "People-powered Pricing" }, { v: true, l: "Pop-up · set price" }].map((o) => (
+                <button key={o.l} type="button" onClick={() => setIsPopup(o.v)} style={{
+                  padding: "7px 14px", borderRadius: 999, border: `2px solid ${T.ink}`, cursor: "pointer",
+                  background: isPopup === o.v ? T.ink : "transparent", color: isPopup === o.v ? T.cream : T.ink,
+                  fontSize: 12, fontWeight: 700,
+                }}>{o.l}</button>
+              ))}
+            </div>
+            {isPopup && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <NumberField label="SET PRICE (INCL GST)" value={popPrice} step={1} prefix="$" onChange={(v) => setPopPrice(Math.max(0, v))} />
+                  <NumberField label="FREE TO CANCEL UP TO (HRS BEFORE)" value={popCancelHours} onChange={(v) => setPopCancelHours(Math.min(72, Math.max(1, v)))} />
+                </div>
+                <Pill value={popDrink} onChange={setPopDrink} placeholder="Included in the ticket, e.g. coffee, matcha or tea (optional)" />
+                <Pill value={popVenueShort} onChange={setPopVenueShort} placeholder="Venue short name, e.g. Kinship (gets first names on the morning)" />
+                <Pill value={popPhoto} onChange={setPopPhoto} placeholder="Photo, e.g. /images/marketing/kinship-popup.jpg" />
+                <Pill value={popHeadline} onChange={setPopHeadline} placeholder="Session page headline" />
+                <textarea value={popIntro} onChange={(e) => setPopIntro(e.target.value)} placeholder="Session page intro" rows={3}
+                  style={{ ...pillStyle, borderRadius: 14, resize: "vertical", fontFamily: "inherit" }} />
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600 }}>
+                  <input type="checkbox" checked={popOutdoors} onChange={(e) => setPopOutdoors(e.target.checked)} />
+                  Outdoors (adds the weather call)
+                </label>
+                <p style={{ fontSize: 12, color: "rgba(20,17,15,.55)", margin: "0 2px", lineHeight: 1.45 }}>
+                  Everyone pays ${popPrice}. No minimum, no price drop, and it never mentions People-powered Pricing. Charged 30 minutes before, like usual.
+                  {costBase > 0 ? ` Covers your costs at ${breakEven} people.` : ""}
+                </p>
+              </div>
+            )}
+          </Section>
+
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
             <Section label="MOVEMENT">
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -449,6 +512,20 @@ function BuildAStretchyForm() {
             </button>
           </Section>
 
+          {isPopup ? (
+          <Section label="THE ROOM">
+            <div style={{ background: "#fff", border: `2px solid ${T.ink}`, borderRadius: 16, padding: 18 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <NumberField label="MAXIMUM PEOPLE" value={maxMats} onChange={(v) => setMaxMats(Math.max(1, v))} />
+                <NumberField label="EVERYONE PAYS" value={popPrice} step={1} prefix="$" readOnly />
+              </div>
+              <p style={{ fontSize: 12, color: "rgba(20,17,15,.6)", marginTop: 10 }}>
+                Full room: <strong>${(popPrice * maxMats).toFixed(2)}</strong> in. Costs: <strong>${costBase.toFixed(2)}</strong>
+                {costBase > 0 ? <> · covered at <strong>{breakEven} people</strong></> : null}. The Stretchy rate line isn&rsquo;t used for pop-ups.
+              </p>
+            </div>
+          </Section>
+          ) : (
           <Section label="THE ROOM">
             <div style={{ background: "#fff", border: `2px solid ${T.ink}`, borderRadius: 16, padding: 18 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, marginBottom: 10 }}>
@@ -473,6 +550,7 @@ function BuildAStretchyForm() {
               </div>
             </div>
           </Section>
+          )}
 
           {error && <p style={{ color: "#C6362E", fontSize: 13, fontWeight: 600, marginTop: 4 }}>{error}</p>}
         </div>
@@ -480,6 +558,21 @@ function BuildAStretchyForm() {
         {/* Right live preview */}
         <div style={{ width: 300, flexShrink: 0, background: T.cream, color: T.ink, borderLeft: `2px solid ${T.ink}`, padding: "28px 24px", position: "sticky", top: 0, height: "100vh", overflowY: "auto" }}>
           <p style={{ fontFamily: T.mono, fontSize: 10, fontWeight: 800, letterSpacing: "0.12em", opacity: 0.75, marginBottom: 14 }}>LIVE PREVIEW</p>
+{isPopup ? (
+          <>
+          <p style={{ fontFamily: T.mono, fontSize: 42, fontWeight: 800, lineHeight: 1, marginBottom: 4 }}>${popPrice.toFixed(2)}</p>
+          <p style={{ fontSize: 12, opacity: 0.8, marginBottom: 16 }}>per person · incl. GST · set price{popDrink ? ` · ${popDrink} included` : ""}</p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16, fontSize: 13 }}>
+            <PreviewRow label="Full room" value={`$${(popPrice * maxMats).toFixed(2)}`} />
+            <PreviewRow label="Costs" value={`$${costBase.toFixed(2)}`} />
+            <PreviewRow label="Costs covered at" value={`${breakEven} people`} />
+          </div>
+          <p style={{ fontSize: 11, opacity: 0.7, lineHeight: 1.5, marginBottom: 20 }}>
+            Always goes ahead (no minimum). Free to cancel up to {popCancelHours} hrs before. Cards charged 30 mins out.
+          </p>
+          </>
+          ) : (
+          <>
           <p style={{ fontFamily: T.mono, fontSize: 42, fontWeight: 800, lineHeight: 1, marginBottom: 4 }}>${previewPrice.toFixed(2)}</p>
           <p style={{ fontSize: 12, opacity: 0.8, marginBottom: 16 }}>per person · incl. GST · at {simulateN} mats</p>
 
@@ -517,6 +610,8 @@ function BuildAStretchyForm() {
           <p style={{ fontSize: 11, opacity: 0.7, lineHeight: 1.5, marginBottom: 20 }}>
             Go/no-go checked 36h out. Final price locked and cards charged 30 mins out.
           </p>
+          </>
+          )}
 
           {editId ? (
             <>

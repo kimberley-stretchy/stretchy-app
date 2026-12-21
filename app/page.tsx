@@ -100,6 +100,11 @@ async function getUpcomingSessions(): Promise<{ open: MarketingSession[]; notify
     holdCounts[h.session_id] = (holdCounts[h.session_id] ?? 0) + (h.quantity ?? 1);
   });
 
+  // Pop-up · set price settings (lib/popup.ts), read separately so the home
+  // page still loads if that column hasn't been added yet.
+  const { data: pops, error: popErr } = await admin.from("sessions").select("id, popup").in("id", sessionIds).not("popup", "is", null);
+  const popupById = new Map<string, unknown>(popErr ? [] : (pops ?? []).map((r) => [r.id as string, r.popup]));
+
   const mapped: MarketingSession[] = sessions.map((s) => ({
     id: s.id,
     title: s.title,
@@ -116,6 +121,7 @@ async function getUpcomingSessions(): Promise<{ open: MarketingSession[]; notify
     social_stretch_note: s.social_stretch_note,
     teacher_name: (s.hosts as unknown as { name: string } | null)?.name ?? null,
     state: s.state,
+    popup: popupById.get(s.id) ?? null,
   }));
 
   return {

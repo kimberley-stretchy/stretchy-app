@@ -6,6 +6,7 @@ import { Resend } from "resend";
 import { cookies } from "next/headers";
 import { maxPriceToPromise } from "@/lib/pricing";
 import { goNoGo, finalCharge, formatDayTime, phase } from "@/lib/sessionTimes";
+import { popupOf, canCancelFree, freeCancelHours, freeCancelEnds } from "@/lib/popup";
 import { sendAttendeeEmail } from "@/lib/stretchy-email";
 import { buildSessionEmailExtras, isFirstStretchy } from "@/lib/sessionEmailContext";
 import { recordInvite } from "@/lib/invites";
@@ -318,7 +319,7 @@ export async function POST(request: NextRequest) {
   });
 }
 
-// DELETE /api/holds — cancel a hold (only allowed >36h before session)
+// DELETE /api/holds — cancel a hold (only allowed >36h before session; pop-ups >24h)
 export async function DELETE(request: NextRequest) {
   const admin = getAdmin();
   const stripe = getStripe();
@@ -357,12 +358,24 @@ export async function DELETE(request: NextRequest) {
   // Enforce 36h rule server-side — this is a hard rule, not just a UI hint:
   // it applies here regardless of what the client shows, and to partial
   // cancellations exactly the same as cancelling the whole hold.
+  // Pop-ups (lib/popup.ts) are free to cancel up to 24 hours before instead.
+  // Read separately so a missing column can't stop anyone cancelling.
+  const { data: pop } = await admin.from("sessions").select("popup").eq("id", sessionId).maybeSingle();
+  const popSession = { starts_at: session.starts_at, popup: (pop as { popup?: unknown } | null)?.popup ?? null };
+  if (popupOf(popSession)) {
+    if (!canCancelFree(popSession)) {
+      return NextResponse.json({
+        error: `Free cancelling closed ${freeCancelHours(popSession)} hours before (${formatDayTime(freeCancelEnds(popSession))}). We charge your card 30 minutes before (${formatDayTime(finalCharge(session.starts_at))}). Something serious come up? Get in touch.`
+      }, { status: 400 });
+    }
+  } else {
   const hoursUntil = (new Date(session.starts_at).getTime() - Date.now()) / (1000 * 60 * 60);
   if (hoursUntil <= 36) {
     // The one place the real dates for these two moments are shown.
     return NextResponse.json({
       error: `Free cancelling closed 36 hours out (${formatDayTime(goNoGo(session.starts_at))}). Your place is confirmed and the final price is charged 30 minutes before (${formatDayTime(finalCharge(session.starts_at))}). Something serious come up? Get in touch.`
     }, { status: 400 });
+  }
   }
 
   // Find the active hold for this user + session (one row, quantity holds the spot count)

@@ -8,6 +8,8 @@ import SMark from "@/components/SMark";
 import HoldModal from "@/components/HoldModal";
 import { SHOUT_LIVE, shoutPath } from "@/lib/shoutWords";
 import SessionView, { sessionStatus } from "@/components/sessions/SessionView";
+import PopupSessionView from "@/components/sessions/PopupSessionView";
+import { popupOf, canCancelFree } from "@/lib/popup";
 import { createClient } from "@/lib/supabase/client";
 
 type Session = {
@@ -39,6 +41,7 @@ type Session = {
   gemHandle?: string | null;
   venueHandle?: string | null;
   socialVenueHandle?: string | null;
+  popup?: unknown;
 };
 
 export default function SessionDetailPage() {
@@ -266,15 +269,16 @@ export default function SessionDetailPage() {
         </button>
       </nav>
 
-      <SessionView s={s} action={action} />
+      {popupOf(s) ? <PopupSessionView s={s} action={action} /> : <SessionView s={s} action={action} />}
 
       {showHoldModal && session && accessToken && (
         <HoldModal
           sessionId={session.id}
           sessionTitle={session.title}
           accessToken={accessToken}
-          late={!sessionStatus(session).before36}
+          late={popupOf(session) ? !canCancelFree(session) : !sessionStatus(session).before36}
           ao={alwaysOn(session.starts_at)}
+          popup={popupOf(session)}
           onClose={() => setShowHoldModal(false)}
         />
       )}

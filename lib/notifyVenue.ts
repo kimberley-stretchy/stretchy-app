@@ -5,6 +5,7 @@ import { buildIcsContent, googleCalendarUrl, type CalendarEvent } from "@/lib/ca
 import { REPLY_TO, HQ_EMAIL, page, box, label, button, h1, msg, row } from "@/lib/stretchy-email";
 import { logEmail } from "@/lib/emailLog";
 import { formatDay, formatTime } from "@/lib/sessionTimes";
+import { popupOf } from "@/lib/popup";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Keeping a session's two venues in the loop.
@@ -36,8 +37,10 @@ type SessionRow = Record<string, any>; // eslint-disable-line @typescript-eslint
 export function venuePart(s: SessionRow, which: Which) {
   const classStart = new Date(s.starts_at);
   const classEnd = s.ends_at ? new Date(s.ends_at) : new Date(classStart.getTime() + (s.duration_mins ?? 60) * 60_000);
+  const pop = popupOf(s);
   const start = which === "venue" ? classStart : classEnd;
-  const end = which === "venue" ? classEnd : new Date(classEnd.getTime() + SOCIAL_MINUTES * 60_000);
+  // A pop-up's venue hosts the class and the coffee after, so its hold covers both.
+  const end = which === "venue" && !pop ? classEnd : new Date(classEnd.getTime() + SOCIAL_MINUTES * 60_000);
   const place = which === "venue" ? s.location_name : (s.social_stretch_venue ?? "").split("·")[0].trim();
   const when = `${formatDay(start)}, ${formatTime(start)}–${formatTime(end)}`;
   const what = which === "venue" ? "Stretchy session" : "Stretchy Social Stretch";
@@ -50,7 +53,9 @@ export function venuePart(s: SessionRow, which: Which) {
       which === "venue"
         ? `Stretchy session: ${s.title}${s.description ? ` (${s.description})` : ""}.`
         : `The group heads to you after ${s.title} for the Social Stretch.`,
-      ...(alwaysOn(s.starts_at)
+      ...(pop
+        ? [`Up to ${s.max_attendees} people.${pop.drink ? ` Each ticket includes a ${pop.drink}.` : ""}`, ...(pop.outdoors ? ["Stretchy makes the weather call the night before."] : [])]
+        : alwaysOn(s.starts_at)
         ? [`Going ahead, ${s.max_attendees} people at most.`, "Stretchy confirms numbers 36 hours before."]
         : [`${s.min_attendees} people needed for it to go ahead, ${s.max_attendees} at most.`, "Stretchy confirms 36 hours before, either way."]),
       "Questions: kimberley@stretchyyoga.co.nz",
@@ -82,6 +87,8 @@ async function send(o: { to: string; subject: string; html: string; sessionId: s
 /** The "pencilled in" email (or "it's on", if the session is already going ahead). */
 export function renderVenueHold(s: SessionRow, which: Which, held: number) {
   const p = venuePart(s, which);
+  // Pop-up · set price (lib/popup.ts): no minimum, a drink per ticket, weather call.
+  const pop = popupOf(s);
   const goingAhead = s.state === "confirmed" || s.state === "locked";
   const subject = `${goingAhead ? "Going ahead" : "Pencilled in"}: ${p.what} — ${p.when}`;
   const html = page("cream", (sc) => `
@@ -95,10 +102,14 @@ export function renderVenueHold(s: SessionRow, which: Which, held: number) {
       ${row(sc, `<strong>${esc(s.title)}</strong>`)}
       ${row(sc, `🗓 ${p.when}`)}
       ${row(sc, `📍 ${esc(p.event.location)}`)}
-      ${row(sc, goingAhead
+      ${pop
+        ? row(sc, `👥 Up to ${s.max_attendees} people.${pop.drink ? ` Each ticket includes a ${esc(pop.drink)} from you.` : ""}`)
+        : row(sc, goingAhead
         ? `👥 ${held} booked so far, ${s.max_attendees} at most. People can join until 30 minutes before.`
         : `👥 Goes ahead with ${s.min_attendees} people, ${s.max_attendees} at most.`)}`)}
-    ${goingAhead ? "" : msg(sc, "<strong>We’ll confirm 36 hours before, either way</strong>, so you’re never left guessing.")}
+    ${pop
+      ? msg(sc, `${pop.outdoors ? "<strong>We’ll make the weather call the night before</strong> and let you know either way. " : ""}${pop.venueShort ? "On the morning, we’ll send you everyone’s first names for the coffee tab." : ""}`)
+      : goingAhead ? "" : msg(sc, "<strong>We’ll confirm 36 hours before, either way</strong>, so you’re never left guessing.")}
     ${button(sc, googleCalendarUrl(p.event), "Add to Google Calendar →")}
     ${msg(sc, "Using Apple Calendar or Outlook? Open the attached file instead.")}
     ${msg(sc, "Anything we should know? Just reply to this email.")}
@@ -190,6 +201,8 @@ export async function sendVenueHolds(admin: SupabaseClient, sessionId: string): 
       const to = contactFor(s, which, portal);
       if (!to || to === s[INVITED_COL[which]]) continue;
       if (which === "social" && !s.social_stretch_venue) continue;
+      // Pop-up where the class and the coffee are the same place: one email.
+      if (which === "social" && popupOf(s) && to === contactFor(s, "venue", portal)) continue;
       const e = renderVenueHold(s, which, held);
       const r = await send({ to, subject: e.subject, html: e.html, sessionId, type: `venue_hold_${which}`, ics: { name: `stretchy-${which === "venue" ? "session" : "social-stretch"}.ics`, content: buildIcsContent(e.part.event) } });
       if (!r.error) {
@@ -215,6 +228,7 @@ export async function notifyVenues(admin: SupabaseClient, sessionId: string, kin
       const to = contactFor(s, which, portal);
       if (!to) continue;
       if (which === "social" && !s.social_stretch_venue) continue;
+      if (which === "social" && popupOf(s) && to === contactFor(s, "venue", portal)) continue;
       const e = renderVenueUpdate(s, which, kind, held);
       // "Going ahead" carries the calendar entry again (same entry, so it
       // updates the pencilled-in one rather than adding a second).

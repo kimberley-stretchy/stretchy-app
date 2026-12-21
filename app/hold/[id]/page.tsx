@@ -7,6 +7,7 @@ import BookingView, { type BookingSession, BOOKING_INK, BOOKING_YELLOW, bookingB
 import { createClient } from "@/lib/supabase/client";
 import { sessionTimes } from "@/lib/sessionTimes";
 import { cancelLabel } from "@/lib/places";
+import { popupOf, canCancelFree } from "@/lib/popup";
 import CareNoteCard from "@/components/CareNoteCard";
 import BuddyCard from "@/components/BuddyCard";
 import { SHOUT_LIVE, shoutPath } from "@/lib/shoutWords";
@@ -162,8 +163,9 @@ export default function PlaceHeldPage({ params }: { params: { id: string } }) {
   }
 
   const myQty = Math.max(1, session.my_hold_quantity ?? 1);
-  // Free cancelling runs until exactly 36 hrs out; after that the button is hidden.
-  const canCancel = sessionTimes(session).phase === "before36";
+  // Free cancelling runs until exactly 36 hrs out (pop-ups: 24 hrs before,
+  // lib/popup.ts); after that the button is hidden.
+  const canCancel = popupOf(session) ? canCancelFree(session) : sessionTimes(session).phase === "before36";
   const INK = BOOKING_INK;
   const YELLOW = BOOKING_YELLOW;
   const filledBtn = bookingButton;
