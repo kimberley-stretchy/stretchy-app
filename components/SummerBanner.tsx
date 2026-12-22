@@ -15,6 +15,11 @@ import { SUMMER_BANNER_ON } from "@/lib/summerBanner";
 
 const HIDDEN_PREFIXES = ["/admin", "/host", "/gem", "/partner", "/venue", "/social-site", "/mfa-setup"];
 
+// Once someone's on What's on or booking a session, the banner has done its job:
+// hide it there, and for the rest of their visit (Kimberley, 22 Dec 2026).
+const BOOKING_PREFIXES = ["/sessions", "/hold", "/shout", "/gift", "/notifications"];
+const SEEN_KEY = "stretchy_summer_banner_done";
+
 function Message({ copy }: { copy?: boolean }) {
   return (
     <span className="summer-banner__item" aria-hidden={copy ? true : undefined}>
@@ -29,9 +34,18 @@ function Message({ copy }: { copy?: boolean }) {
 export default function SummerBanner() {
   const pathname = usePathname() ?? "/";
   const [socialHost, setSocialHost] = useState(false);
+  const [done, setDone] = useState(false);
   useEffect(() => { setSocialHost(window.location.hostname.endsWith("stretchy.social")); }, []);
 
-  if (!SUMMER_BANNER_ON || socialHost) return null;
+  const inBooking = BOOKING_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  useEffect(() => {
+    try {
+      if (inBooking) sessionStorage.setItem(SEEN_KEY, "1");
+      setDone(sessionStorage.getItem(SEEN_KEY) === "1");
+    } catch { /* private browsing: just hide on the booking pages */ }
+  }, [inBooking]);
+
+  if (!SUMMER_BANNER_ON || socialHost || inBooking || done) return null;
   if (HIDDEN_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return null;
 
   return (
