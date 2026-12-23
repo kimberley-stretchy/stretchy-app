@@ -20,7 +20,7 @@ export default function WhatStretchyIs() {
           We started in Auckland in 2024 — community-led yoga classes built on the idea that movement is better together.
           <span className="hidden lg:inline"> Stretching bodies, minds and social circles beyond the walls of a yoga studio.</span>
         </p>
-        <p className="m-0 text-[15px] leading-[1.45] lg:leading-[1.55] font-bold max-w-[520px]">
+        <p className="m-0 text-sm lg:text-[15px] leading-[1.55] max-w-[520px]">
           Stretchy is always a 1hr yoga or movement practice, followed by a &lsquo;Social Stretch&rsquo;, aka chats &amp; connection over drinks at a local caf&eacute; or bar.
         </p>
         <p className="m-0 text-sm lg:text-[15px] leading-[1.55] max-w-[520px]">
