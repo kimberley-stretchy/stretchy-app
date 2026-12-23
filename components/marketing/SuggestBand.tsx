@@ -109,18 +109,12 @@ export default function SuggestBand({ suggestions }: { suggestions: MarketingSug
       >
       {/* Desktop: the pitch in one row, then the four ideas side by side (Kimberley, 23 Dec 2026). */}
       <div>
-        <div className="lg:flex lg:items-end lg:justify-between lg:gap-10">
+        <div className="lg:flex lg:items-start lg:justify-between lg:gap-10">
         <div className="flex flex-col gap-3 lg:gap-2.5">
           <div className="font-mono text-[9px] lg:text-[11px] font-extrabold tracking-[0.15em]">SUGGEST A STRETCHY</div>
           <h2 className="font-display text-[28px] lg:text-[38px] leading-[1] lg:leading-[.94] m-0">
             Tell us where you want one.
           </h2>
-          <p className="m-0 text-[13px] lg:text-[15px] font-medium leading-[1.55]">
-            <span className="lg:hidden">A session, a movement, a location, a social stretch. Outside of Auckland too.</span>
-            <span className="hidden lg:inline">
-              Suggest a session, a type of movement, a location, a social stretch. We&rsquo;ll see what we can do. Outside of Auckland too!
-            </span>
-          </p>
         </div>
           <a
             href="/suggest"
