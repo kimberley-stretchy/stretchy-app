@@ -14,7 +14,7 @@ const LOCATIONS = ["St Heliers PM", "Ōrākei AM", "Ponsonby PM", "Herne Bay AM"
   return { label, background: t.accent, color: t.onAccent, ...HERO_COLOURS[label] };
 });
 
-export default function Hero() {
+export default function Hero({ popups = false }: { popups?: boolean }) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] bg-purple text-cream items-center">
       <div className="order-2 lg:order-1 px-[18px] py-[26px] pb-[22px] lg:p-[60px_44px] flex flex-col gap-4 lg:gap-[26px] justify-center">
@@ -49,6 +49,16 @@ export default function Hero() {
                 {l.label}
               </a>
             ))}
+            {/* Summer pop-ups (lib/popup.ts), in their green: only while there's one to book. */}
+            {popups && (
+              <a
+                href="/sessions?show=popups"
+                className="col-span-2 inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap"
+                style={{ backgroundColor: "#716F39", color: "#FFFFFF" }}
+              >
+                See summer pop-ups
+              </a>
+            )}
           </div>
         </div>
       </div>

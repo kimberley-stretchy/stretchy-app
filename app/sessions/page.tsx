@@ -1,4 +1,5 @@
 // Server component — fetches sessions at request time, no loading state
+import { popupOf } from "@/lib/popup";
 import type { Metadata } from "next";
 import { alwaysOnNow } from "@/lib/alwaysOn";
 import { createClient } from "@supabase/supabase-js";
@@ -63,6 +64,11 @@ async function getSessions(): Promise<DBSession[]> {
     .in("session_id", sessionIds)
     .eq("state", "active");
 
+  // Pop-up · set price settings (lib/popup.ts), read separately so the list
+  // still loads if that column hasn't been added yet.
+  const { data: pops, error: popErr } = await supabase.from("sessions").select("id, popup").in("id", sessionIds).not("popup", "is", null);
+  const popupById = new Map<string, unknown>(popErr ? [] : (pops ?? []).map((r) => [r.id as string, r.popup]));
+
   const holdCounts: Record<string, number> = {};
   (holds ?? []).forEach(h => {
     holdCounts[h.session_id] = (holdCounts[h.session_id] ?? 0) + (h.quantity ?? 1);
@@ -73,13 +79,17 @@ async function getSessions(): Promise<DBSession[]> {
     return {
       ...s,
       current_holds: holdCounts[s.id] ?? 0,
+      popup: popupById.get(s.id) ?? null,
       // Unassigned sessions sit on the HQ placeholder host — don't show that as the teacher.
       teacher_name: host?.email?.toLowerCase() === "kimberley@stretchyyoga.co.nz" ? null : host?.name?.trim() || null,
     };
   });
 }
 
-export default async function SessionsPage() {
-  const sessions = await getSessions();
+export default async function SessionsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  const [sessions, { show }] = await Promise.all([getSessions(), searchParams]);
+  // "See summer pop-ups" on the home page: just the pop-ups, if any are on.
+  const pops = sessions.filter((s) => popupOf(s));
+  if (show === "popups" && pops.length) return <SessionsClient sessions={pops} popupsOnly />;
   return <SessionsClient sessions={sessions} />;
 }

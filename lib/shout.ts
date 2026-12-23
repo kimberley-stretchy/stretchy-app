@@ -45,7 +45,7 @@ export type ShoutRow = {
 };
 
 export const SESSION_COLS =
-  "id, title, starts_at, state, cost_base, revenue_target, min_attendees, max_attendees, location_name, social_stretch_venue, host_id, gem_host_id, movement_type, duration_mins, getting_there, venue_instagram, social_venue_instagram";
+  "id, title, starts_at, state, cost_base, revenue_target, min_attendees, max_attendees, location_name, social_stretch_venue, host_id, gem_host_id, movement_type, duration_mins, getting_there, venue_instagram, social_venue_instagram, popup";
 
 const CODE_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 function makeCode(): string {

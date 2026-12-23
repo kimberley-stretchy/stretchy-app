@@ -50,6 +50,17 @@ export default function TermsPage() {
               <li><strong className="text-ink">If we cancel, you don&rsquo;t pay.</strong> If you&rsquo;ve already been charged, we refund you in full, back to the card you paid with.</li>
               <li><strong className="text-ink">Something serious come up?</strong> Illness, an emergency, life. Get in touch and we&rsquo;ll look at it case by case.</li>
             </ol>
+
+            {/* Pop-up · set price sessions (lib/popup.ts, KINSHIP_POPUPS_BRIEF.md). */}
+            <h3 id="popups" className="font-bold mt-4 mb-2 scroll-mt-6">Pop-ups with a set price</h3>
+            <p className="text-muted mb-2">Some Stretchy pop-ups, like Stretchy at Kinship, have one set price instead. Here&rsquo;s what&rsquo;s different.</p>
+            <ul className="text-muted space-y-1.5 list-disc pl-5">
+              <li><strong className="text-ink">One price.</strong> The price shown is what you pay. If a drink is included, it&rsquo;s part of your ticket.</li>
+              <li><strong className="text-ink">Up to 24 hours before: free to cancel.</strong> No charge, no questions. After that, there&rsquo;s no free cancelling.</li>
+              <li><strong className="text-ink">30 minutes before: we charge your card</strong> the set price. You&rsquo;ll get a receipt.</li>
+              <li><strong className="text-ink">Weather&rsquo;s on us.</strong> For pop-ups outside, we make the weather call the night before. If we call it off, you don&rsquo;t pay. If we can move it to another date, we&rsquo;ll let you know first, and you can keep your place or cancel for free.</li>
+              <li><strong className="text-ink">Everything else above still applies,</strong> including &ldquo;If we cancel, you don&rsquo;t pay&rdquo; and &ldquo;Something serious come up?&rdquo;.</li>
+            </ul>
           </div>
 
           <div>

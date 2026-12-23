@@ -75,9 +75,16 @@ export async function regularSessions(admin: SupabaseClient): Promise<RegularSes
     .gt("starts_at", new Date().toISOString())
     .order("starts_at", { ascending: true })
     .limit(300);
+  // Pop-ups (lib/popup.ts) aren't regular sessions and have one set price: leave them out.
+  const ids = (data ?? []).map((s) => s.id as string);
+  const { data: pops, error: popErr } = ids.length
+    ? await admin.from("sessions").select("id").in("id", ids).not("popup", "is", null)
+    : { data: [], error: null };
+  const popupIds = new Set<string>(popErr ? [] : (pops ?? []).map((r) => r.id as string));
   const seen = new Set<string>();
   const out: RegularSession[] = [];
   for (const s of data ?? []) {
+    if (popupIds.has(s.id as string)) continue;
     const title = (s.title as string).replace(/\s+/g, " ").trim();
     const [rawPlace, part] = title.split("|").map((p) => p.trim());
     const place = rawPlace.split(" - ")[0].trim();

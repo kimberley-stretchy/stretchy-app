@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { signedInUser, serviceClient } from "@/lib/routeAuth";
 import { shoutQuote, shoutsLeft, savedCard, checkShoutInput, startShout, myShouts } from "@/lib/shout";
-import { calledOffShout } from "@/lib/shoutCancel";
-import { phase } from "@/lib/sessionTimes";
+import { calledOffShout, freeNow } from "@/lib/shoutCancel";
 
 // GET  /api/shout?sessionId=…[&rebook=…]  → today's price for one place, saved card, how many left,
 //      my shouts here, whether it's still free to cancel, and (re-booking) the called-off shout's details
@@ -27,7 +26,7 @@ export async function GET(request: NextRequest) {
     shoutsLeft(admin, sessionId, user.id),
     myShouts(admin, sessionId, user.id),
     admin.from("attendees").select("stripe_customer_id").eq("auth_user_id", user.id).maybeSingle(),
-    admin.from("sessions").select("starts_at, state").eq("id", sessionId).maybeSingle(),
+    admin.from("sessions").select("starts_at, state, popup").eq("id", sessionId).maybeSingle(),
     isUuid(rebookId) ? calledOffShout(admin, rebookId, user.id) : Promise.resolve(null),
   ]);
   const card = await savedCard(stripe(), attendee?.stripe_customer_id);
@@ -38,7 +37,7 @@ export async function GET(request: NextRequest) {
     savedCard: card ? { brand: card.brand, last4: card.last4 } : null,
     shoutsLeft: left,
     myShouts: mine,
-    freeCancel: !!session && phase(session.starts_at, session.state) === "before36",
+    freeCancel: !!session && freeNow(session),
     rebook: old && old.state === "cancelled" && old.session_id !== sessionId
       ? { id: old.id, name: old.recipient_name, deliver: old.deliver, email: old.recipient_email, hidePrice: old.hide_price, note: old.note }
       : null,

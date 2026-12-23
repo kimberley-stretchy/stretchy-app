@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { page, h1, hey, msg, label, box, button, row, FROM, REPLY_TO, APP_URL } from "@/lib/stretchy-email";
+import { page, h1, hey, msg, label, box, button, row, FROM, REPLY_TO, HQ_EMAIL, APP_URL } from "@/lib/stretchy-email";
 import { logEmail } from "@/lib/emailLog";
+import { popupOf, popupPriceWith, freeCancelHours } from "@/lib/popup";
 
 // The "It's on" heads-up: HQ → Future sessions → Email heads-up. Tells the people
 // who asked to hear about a suggested session that it's now on the schedule,
@@ -17,6 +18,7 @@ const tidy = (v: string | null | undefined) => (v ?? "").replace(/\s+/g, " ").tr
 type SessionRow = {
   id: string; title: string; starts_at: string; duration_mins: number | null; location_name: string | null;
   location_address: string | null; description: string | null; min_attendees: number;
+  max_attendees?: number | null; bring_title?: string | null; popup?: unknown; teacher?: string | null;
   social_stretch_venue: string | null; social_stretch_note: string | null;
 };
 export type SessionGroup = { key: string; title: string; sessions: SessionRow[] };
@@ -27,14 +29,17 @@ export const headsUpType = (key: string) => `suggestion_heads_up_${key}`;
 export async function upcomingGroups(admin: SupabaseClient): Promise<SessionGroup[]> {
   const { data } = await admin
     .from("sessions")
-    .select("id, title, starts_at, duration_mins, location_name, location_address, description, min_attendees, social_stretch_venue, social_stretch_note")
+    .select("id, title, starts_at, duration_mins, location_name, location_address, description, min_attendees, max_attendees, bring_title, popup, social_stretch_venue, social_stretch_note, host:hosts!host_id(name, email)")
     .in("state", ["open", "confirmed"])
     .eq("is_draft", false)
     .gt("starts_at", new Date().toISOString())
     .order("starts_at", { ascending: true })
     .limit(500);
   const groups = new Map<string, SessionGroup>();
-  for (const s of (data ?? []) as SessionRow[]) {
+  for (const row of data ?? []) {
+    const { host, ...rest } = row as unknown as SessionRow & { host?: { name: string | null; email: string | null } | null };
+    // The HQ placeholder host means "no teacher yet": leave the name out.
+    const s: SessionRow = { ...rest, teacher: host && host.email !== HQ_EMAIL ? host.name?.trim().split(/\s+/)[0] ?? null : null };
     const title = tidy(s.title);
     const key = plain(title).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const g = groups.get(key) ?? { key, title, sessions: [] };
@@ -90,7 +95,47 @@ const SCHEMES: [string, string][] = [["herne", "purple"], ["orakei", "orange"], 
 
 const SHOW = 6;
 
-export function renderHeadsUp(g: SessionGroup, name?: string | null): { subject: string; html: string } {
+/** Extra bits for one send: a question to reply to, and a one-line PS. */
+export type HeadsUpNotes = { question?: { title: string; text: string }; ps?: string };
+
+/** The pop-up version (lib/popup.ts): one set price, so no people-powered pricing. */
+function renderPopupHeadsUp(g: SessionGroup, name?: string | null, notes: HeadsUpNotes = {}): { subject: string; html: string } {
+  const first = g.sessions[0];
+  const pop = popupOf(first)!;
+  const venue = pop.venueShort || tidy(first.location_name);
+  const area = tidy(g.title.split("·")[1]) || venue;
+  const firstName = name && !name.includes("@") ? name.trim().split(" ")[0] : "there";
+  const many = g.sessions.length > 1;
+  const subject = `${venue} pop-ups are on: yoga${pop.outdoors ? " outside" : ""} in ${area} 🙌`;
+  const html = page("olive", (sc) => `
+    ${h1(sc, "It’s happening. 🙌")}
+    ${hey(sc, esc(firstName))}
+    ${msg(sc, `You asked for a Stretchy in ${esc(area)}. Good news: <strong>we’re back at ${esc(venue)}</strong>${many ? ` for ${g.sessions.length} Saturday mornings` : ""} this summer. Yoga${pop.outdoors ? " outside on the lawn" : ""}, then coffee and chats.`)}
+    ${box(sc, `
+      ${label(sc, many ? "Pick your date" : "The date")}
+      ${g.sessions.map((s) => row(sc, `<a href="${APP_URL}/sessions/${s.id}" style="color:${sc.text};font-weight:700;">${esc(day(s.starts_at))}</a> · ${esc(timeRange(s))}${s.teacher ? ` · with ${esc(s.teacher)}` : ""}`)).join("")}
+    `)}
+    ${button(sc, `${APP_URL}/sessions?show=popups`, "Hold my place")}
+    ${box(sc, `
+      ${label(sc, "The details")}
+      ${row(sc, `<strong>Where:</strong> ${esc(tidy(first.location_name))}${first.location_address ? `, ${esc(tidy(first.location_address))}` : ""}${pop.outdoors ? " (outside)" : ""}`)}
+      ${row(sc, `<strong>Price:</strong> ${esc(popupPriceWith(pop))}`)}
+      ${first.max_attendees ? row(sc, `<strong>Places:</strong> ${first.max_attendees} max`) : ""}
+      ${first.bring_title ? row(sc, `<strong>Bring:</strong> ${esc(tidy(first.bring_title).replace(/^Y/, "y"))}`) : ""}
+      ${row(sc, `<strong>Cancelling:</strong> free up to ${freeCancelHours(first)} hours before`)}
+      ${pop.outdoors ? row(sc, "<strong>Weather:</strong> we’ll make the call the night before. If we call it off, you don’t pay.") : ""}
+    `)}
+    ${notes.question ? box(sc, `${label(sc, "Quick question")}<p style="color:${sc.text};font-size:18px;font-weight:900;line-height:1.2;margin:0 0 8px;">${esc(notes.question.title)}</p>${row(sc, esc(notes.question.text))}`) : ""}
+    ${notes.ps ? msg(sc, `${esc(notes.ps)} <a href="${APP_URL}/sessions" style="color:${sc.text};font-weight:700;">See what’s on</a>`) : ""}
+    <p style="color:${sc.text};font-size:15px;line-height:1.55;margin:0 0 18px;">See you there,<br>The Stretchy team</p>
+    <p style="color:${sc.text};font-size:12px;line-height:1.5;margin:0 0 6px;">You’re getting this because you asked us to let you know about a Stretchy in ${esc(area)}. Rather not hear from us? Just reply and we’ll take you off the list.</p>
+    <p style="font-size:12px;margin:0 0 6px;"><a href="${APP_URL}/terms#cancellation" style="color:${sc.text};">Cancellation policy ↗</a></p>
+  `, { highlight: false });
+  return { subject, html };
+}
+
+export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: HeadsUpNotes): { subject: string; html: string } {
+  if (popupOf(g.sessions[0])) return renderPopupHeadsUp(g, name, notes);
   const first = g.sessions[0];
   const [where, when] = g.title.split("|").map((p) => p.trim());
   const plural = when ? `${when.toLowerCase()}s` : "sessions";
@@ -124,9 +169,9 @@ export function renderHeadsUp(g: SessionGroup, name?: string | null): { subject:
 }
 
 /** Sends one heads-up and logs it. Never throws. */
-export async function sendHeadsUp(g: SessionGroup, to: string, name?: string | null, logType?: string): Promise<boolean> {
+export async function sendHeadsUp(g: SessionGroup, to: string, name?: string | null, logType?: string, notes?: HeadsUpNotes): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) return false;
-  const { subject, html } = renderHeadsUp(g, name);
+  const { subject, html } = renderHeadsUp(g, name, notes);
   try {
     const { data, error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from: FROM, to, reply_to: REPLY_TO, subject, html });
     await logEmail({ recipient: to, emailType: logType ?? headsUpType(g.key), subject, resendId: data?.id ?? null, status: error ? "error" : "sent", error: error ? (error as { message?: string }).message ?? String(error) : null });

@@ -100,6 +100,11 @@ async function getUpcomingSessions(): Promise<{ open: MarketingSession[]; notify
     holdCounts[h.session_id] = (holdCounts[h.session_id] ?? 0) + (h.quantity ?? 1);
   });
 
+  // Pop-up · set price settings (lib/popup.ts), read separately so the home
+  // page still loads if that column hasn't been added yet.
+  const { data: pops, error: popErr } = await admin.from("sessions").select("id, popup").in("id", sessionIds).not("popup", "is", null);
+  const popupById = new Map<string, unknown>(popErr ? [] : (pops ?? []).map((r) => [r.id as string, r.popup]));
+
   const mapped: MarketingSession[] = sessions.map((s) => ({
     id: s.id,
     title: s.title,
@@ -116,6 +121,7 @@ async function getUpcomingSessions(): Promise<{ open: MarketingSession[]; notify
     social_stretch_note: s.social_stretch_note,
     teacher_name: (s.hosts as unknown as { name: string } | null)?.name ?? null,
     state: s.state,
+    popup: popupById.get(s.id) ?? null,
   }));
 
   return {
@@ -208,12 +214,26 @@ const PLACEHOLDER_SUGGESTIONS: MarketingSuggestion[] = [
   { id: "placeholder-mt-eden", session_type: "yoga", preferred_neighbourhood: "Mt Eden", preferred_time: "Lunch", notes: "Weekday · slow flow · 45 min · juice after", vote_count: 14, isPlaceholder: true },
 ];
 
+/** Any live, upcoming summer pop-up (lib/popup.ts)? Drafts don't count. */
+async function hasLivePopups(): Promise<boolean> {
+  const { data, error } = await getAdmin()
+    .from("sessions")
+    .select("id")
+    .not("popup", "is", null)
+    .in("state", ["open", "confirmed"])
+    .eq("is_draft", false)
+    .gt("starts_at", new Date().toISOString())
+    .limit(1);
+  return !error && (data ?? []).length > 0;
+}
+
 export default async function HomePage() {
-  const [{ open, notify }, suggestions, fundTotal, lastSession] = await Promise.all([
+  const [{ open, notify }, suggestions, fundTotal, lastSession, hasPopups] = await Promise.all([
     getUpcomingSessions(),
     getTopSuggestions(),
     getFundTotal(),
     getLastSession().catch(() => null),
+    hasLivePopups(),
   ]);
 
   const sessionsToShow =
@@ -252,7 +272,7 @@ export default async function HomePage() {
     <main className="bg-cream">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <MarketingNav />
-      <Hero />
+      <Hero popups={hasPopups} />
       <WhatStretchyIs />
       <HowItWorks lastSession={lastSession} />
       <WhatsOnNext sessions={sessionsToShow} notifySessions={notify} />

@@ -186,15 +186,15 @@ export async function confirmSession(
   if (failedUserIds.length > 0) {
     await sendPushToUsers(failedUserIds, {
       title: "We couldn't confirm your card",
-      body: alwaysOn(session.starts_at) ? `${session.title}: update your card by ${deadlineStr} to keep your place.` : `${session.title} is going ahead. Update your card by ${deadlineStr} to keep your place.`,
+      body: alwaysOn(session.starts_at) || emailExtras.popup ? `${session.title}: update your card by ${deadlineStr} to keep your place.` : `${session.title} is going ahead. Update your card by ${deadlineStr} to keep your place.`,
       url: `/hold/${session.id}/card`,
       requireInteraction: true,
     }).catch(console.error);
   }
   await sendPushToUsers(userIds.filter((u) => !failedCodeByUser.has(u)), {
     // Always going ahead (lib/alwaysOn.ts): no "it's going ahead" news, people never knew it might not.
-    title: alwaysOn(session.starts_at) ? "36 hours to go 👋" : "It's going ahead 🎉",
-    body: alwaysOn(session.starts_at)
+    title: alwaysOn(session.starts_at) || emailExtras.popup ? "36 hours to go 👋" : "It's going ahead 🎉",
+    body: alwaysOn(session.starts_at) || emailExtras.popup
       ? `${session.title}: thanks for holding your place. There's still room, so rally the mates.`
       : `${session.title} is on. There's still room to join, and the price keeps dropping.`,
     url: `/notifications/going-ahead?session=${session.id}`,

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { loadStripe } from "@stripe/stripe-js";
 import { requestPushPermission } from "@/lib/push";
 import { AO_PRICE_SHORT } from "@/lib/alwaysOn";
+import { popupPrice, type Popup } from "@/lib/popup";
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
 import {
   Elements,
@@ -49,6 +50,7 @@ function CardForm({
   accessToken,
   late,
   ao = false,
+  popup = null,
   askName,
   askPhone,
   repricing,
@@ -67,6 +69,8 @@ function CardForm({
   late: boolean;
   /** Always going ahead (lib/alwaysOn.ts): no "not enough people" line. */
   ao?: boolean;
+  /** Pop-up · set price (lib/popup.ts): one price, no price-drop lines. */
+  popup?: Popup | null;
   /** We don't have a real first name for this person yet — ask (required). */
   askName: boolean;
   /** We don't have a mobile for them — offer the field (optional). */
@@ -183,13 +187,17 @@ function CardForm({
       }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <span style={{ fontSize: 13, color: "rgba(26,26,26,0.6)" }}>
-            {quantity > 1 ? `Max for your ${quantity} places` : "Max per person"}
+            {popup ? (quantity > 1 ? `Your ${quantity} places` : "Price") : quantity > 1 ? `Max for your ${quantity} places` : "Max per person"}
           </span>
           <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 20, fontWeight: 700, color: "#FCBB16" }}>
             ${(priceNZD * quantity).toFixed(2)} <span style={{ fontSize: 11, color: "rgba(26,26,26,0.4)" }}>incl. GST</span>
           </span>
         </div>
-        {quantity > 1 && (
+        {popup ? (
+          <p style={{ fontSize: 11, color: "rgba(26,26,26,0.45)", marginTop: 4 }}>
+            {quantity > 1 ? `${popupPrice(popup)} per person. ` : ""}{popup.drink ? `Your ${popup.drink} is included in your ticket.` : ""}
+          </p>
+        ) : quantity > 1 && (
           <p style={{ fontSize: 11, color: "rgba(26,26,26,0.45)", marginTop: 4 }}>
             ${priceNZD.toFixed(2)} max per person. {ao ? AO_PRICE_SHORT : "Drops as more people join."}
           </p>
@@ -233,6 +241,14 @@ function CardForm({
           accordance with their terms") reads as open-ended. Ours says exactly
           what this card can be charged for. */}
       <PaymentElement options={{ layout: "tabs", terms: { card: "never" } }} onReady={() => setFormReady(true)} />
+      {popup ? (
+        <p style={{ marginTop: 12, fontSize: 13, color: "rgba(26,26,26,0.6)", lineHeight: 1.5 }}>
+          By saving your card, you agree Stretchy can charge it ${(priceNZD * quantity).toFixed(2)} for this booking
+          {quantity > 1 ? ` (your ${quantity} places)` : ""}, 30 minutes before the session.
+          {popup.outdoors ? " If we call it off for the weather, you don’t pay." : ""}{" "}
+          <NewTabLink href={CANCELLATION_POLICY_HREF}>Cancellation policy</NewTabLink>
+        </p>
+      ) : (
       <p style={{ marginTop: 12, fontSize: 13, color: "rgba(26,26,26,0.6)", lineHeight: 1.5 }}>
         By saving your card, you agree Stretchy can charge it for this booking: the final price,
         30 minutes before the session, and never more than ${(priceNZD * quantity).toFixed(2)}
@@ -240,6 +256,7 @@ function CardForm({
         {late || ao ? "" : " Not enough people? You pay nothing."}{" "}
         <NewTabLink href={CANCELLATION_POLICY_HREF}>Cancellation policy</NewTabLink>
       </p>
+      )}
 
       {error && (
         <p style={{ marginTop: 12, fontSize: 13, color: T.red, fontWeight: 600 }}>{error}</p>
@@ -269,7 +286,9 @@ function CardForm({
         fontFamily: "'JetBrains Mono', monospace", fontSize: 10, fontWeight: 700,
         color: "rgba(26,26,26,0.35)", letterSpacing: "0.1em",
       }}>
-        {late ? "ALREADY GOING AHEAD · NO FREE CANCELLING FROM HERE" : "FREE TO CANCEL UP TO 36 HOURS OUT"}
+        {popup
+          ? (late ? "NO FREE CANCELLING FROM HERE" : `FREE TO CANCEL UP TO ${popup.freeCancelHours ?? 36} HRS BEFORE`)
+          : late ? "ALREADY GOING AHEAD · NO FREE CANCELLING FROM HERE" : "FREE TO CANCEL UP TO 36 HOURS OUT"}
       </p>
       <p style={{ marginTop: 6, textAlign: "center", fontSize: 12, color: "rgba(26,26,26,0.5)", lineHeight: 1.45 }}>
         {mode === "setup"
@@ -286,6 +305,7 @@ export default function HoldModal({
   accessToken,
   late = false,
   ao = false,
+  popup = null,
   onClose,
 }: {
   sessionId: string;
@@ -295,6 +315,8 @@ export default function HoldModal({
   late?: boolean;
   /** Always going ahead (lib/alwaysOn.ts). */
   ao?: boolean;
+  /** Pop-up · set price (lib/popup.ts). */
+  popup?: Popup | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -453,6 +475,7 @@ export default function HoldModal({
               accessToken={accessToken}
               late={late}
               ao={ao}
+              popup={popup}
               askName={askName}
               askPhone={askPhone}
               repricing={repricing}

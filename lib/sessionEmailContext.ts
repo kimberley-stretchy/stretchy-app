@@ -69,6 +69,7 @@ export async function buildSessionEmailExtras(
         costBase: row.cost_base ?? undefined,
         revenueTarget: row.revenue_target ?? undefined,
         sessionState: row.state ?? undefined,
+        popup: row.popup ?? undefined,
         locationAddress: row.location_address ?? undefined,
         styleLine: style,
         level: level ?? undefined,

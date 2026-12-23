@@ -70,6 +70,31 @@ async function saveVenueContacts(
   if (error) console.error("Venue contact save skipped:", error.message);
 }
 
+// Save a session's pop-up · set price setting (lib/popup.ts). Only touches it
+// when it was sent (an object to set, null to make it a usual session again).
+// Never throws: before the migration is run this quietly does nothing.
+const POPUP_TEXT_KEYS = ["drink", "photo", "headline", "intro", "venueShort"] as const;
+function cleanPopup(v: unknown): Record<string, unknown> | null {
+  if (!v || typeof v !== "object") return null;
+  const r = v as Record<string, unknown>;
+  const price = Number(r.price);
+  if (!(price > 0)) return null;
+  const out: Record<string, unknown> = { price: Math.round(price * 100) / 100 };
+  const hours = Number(r.freeCancelHours);
+  if (hours > 0 && hours <= 72) out.freeCancelHours = Math.round(hours);
+  for (const k of POPUP_TEXT_KEYS) {
+    const t = typeof r[k] === "string" ? (r[k] as string).trim() : "";
+    if (t) out[k] = t.slice(0, k === "intro" ? 600 : 200);
+  }
+  if (r.outdoors) out.outdoors = true;
+  return out;
+}
+async function savePopup(supabase: ReturnType<typeof getSupabase>, id: string, popup: unknown) {
+  if (popup === undefined) return;
+  const { error } = await supabase.from("sessions").update({ popup: cleanPopup(popup) }).eq("id", id);
+  if (error) console.error("Pop-up save skipped:", error.message);
+}
+
 export async function GET(request: NextRequest) {
   const authed = await requireAdmin(request);
   if ("error" in authed) return authed.error;
@@ -151,8 +176,16 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  // Pop-up · set price settings. Read separately, like the others.
+  const popups: Record<string, unknown> = {};
+  if (sessionIds.length > 0) {
+    const { data: rows, error: popErr } = await supabase.from("sessions").select("id, popup").in("id", sessionIds).not("popup", "is", null);
+    if (!popErr) (rows || []).forEach((r: { id: string; popup: unknown }) => { popups[r.id] = r.popup; });
+  }
+
   const sessions = (data || []).map((s) => ({
     ...s,
+    popup: popups[s.id] ?? null,
     venue_email: venueContacts[s.id]?.venue_email ?? null,
     social_venue_email: venueContacts[s.id]?.social_venue_email ?? null,
     current_holds: holdCounts[s.id] || 0,
@@ -201,6 +234,7 @@ export async function POST(request: NextRequest) {
     is_draft,
     is_repeat,
     repeat_frequency,
+    popup,
   } = body;
 
   if (!title || !starts_at || !location_name || !revenue_target || !min_attendees || !max_attendees) {
@@ -259,6 +293,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: error?.message ?? "Could not create the session." }, { status: 500 });
   }
 
+  // Pop-up setting first, so the price and the venue's hold are right.
+  await savePopup(supabase, data.id, popup);
   // Venue contacts are saved on their own (the columns may not exist yet), then
   // each venue that has one gets its calendar hold. Drafts stay quiet.
   await saveVenueContacts(supabase, data.id, { venue_email, social_venue_email });
@@ -293,7 +329,7 @@ export async function PATCH(request: NextRequest) {
 
   const supabase = getSupabase();
   const body = await request.json();
-  const { id, venue_email, social_venue_email, ...updates } = body;
+  const { id, venue_email, social_venue_email, popup, ...updates } = body;
 
   if (!id) return NextResponse.json({ error: "Missing session id" }, { status: 400 });
   if (Array.isArray(updates.cost_lines)) {
@@ -302,6 +338,7 @@ export async function PATCH(request: NextRequest) {
   }
   // Saved on their own, so a missing column can never fail the whole edit.
   await saveVenueContacts(supabase, id, { venue_email, social_venue_email });
+  await savePopup(supabase, id, popup);
   if (Object.keys(updates).length === 0) {
     await sendVenueHolds(supabase, id);
     return NextResponse.json({ ok: true });
