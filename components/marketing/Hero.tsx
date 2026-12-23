@@ -1,8 +1,18 @@
 import Image from "next/image";
+import { locationTheme } from "@/lib/locationColours";
+
+// One pill per regular session, in its location's colour (lib/locationColours.ts).
+// All go down to "What's on next". Herne Bay's purple is the hero background,
+// so any pill that would vanish is reversed: cream with purple text.
+const HERO_PURPLE = "#902F8A";
+const LOCATIONS = ["St Heliers PM", "Ōrākei AM", "Ponsonby PM", "Herne Bay AM"].map((label) => {
+  const t = locationTheme({ title: label });
+  return t.accent === HERO_PURPLE
+    ? { label, background: "#F7F0E8", color: HERO_PURPLE }
+    : { label, background: t.accent, color: t.onAccent };
+});
 
 export default function Hero({ popups = false }: { popups?: boolean }) {
-  // Summer pop-ups (lib/popup.ts): shown only while there's one to book.
-  const popupBtn = "inline-flex items-center justify-center bg-transparent text-cream border-2 border-cream rounded-pill font-bold";
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] bg-purple text-cream items-center">
       <div className="order-2 lg:order-1 px-[18px] py-[26px] pb-[22px] lg:p-[60px_44px] flex flex-col gap-4 lg:gap-[26px] justify-center">
@@ -16,40 +26,38 @@ export default function Hero({ popups = false }: { popups?: boolean }) {
           Welcome to the Stretchy social movement. Where the more we move together, the better it gets for all. Actually. 👀
         </p>
 
-        <div className="flex flex-col gap-2 lg:hidden">
-          <a href="#whats-on" className="inline-flex items-center justify-center h-12 bg-yellow text-ink border-2 border-cream rounded-pill text-[15px] font-bold">
-            See what&rsquo;s on
-          </a>
-          {popups && (
-            <a href="/sessions?show=popups" className={`${popupBtn} h-12 text-[15px]`}>
-              See summer pop-ups
-            </a>
-          )}
-          <div className="flex gap-2">
-            <a href="#about" className="flex-1 inline-flex items-center justify-center h-12 bg-transparent text-cream border-2 border-cream rounded-pill text-[13px] font-bold">
+        <div className="flex flex-col gap-2 lg:gap-3">
+          <div className="flex gap-2 lg:gap-3 lg:flex-wrap">
+            <a href="#about" className="flex-1 lg:flex-none inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] bg-transparent text-cream border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap">
               What&rsquo;s Stretchy?
             </a>
-            <a href="#how-it-works" className="flex-1 inline-flex items-center justify-center h-12 bg-transparent text-cream border-2 border-cream rounded-pill text-[13px] font-bold">
-              Social pricing?
+            <a href="#how-it-works" className="flex-1 lg:flex-none inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] bg-transparent text-cream border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap">
+              <span className="lg:hidden">Social pricing?</span>
+              <span className="hidden lg:inline">What&rsquo;s social pricing?</span>
             </a>
           </div>
-        </div>
-
-        <div className="hidden lg:flex gap-3 flex-wrap">
-          <a href="#whats-on" className="inline-flex items-center justify-center bg-yellow text-ink border-2 border-cream rounded-pill h-11 px-[22px] text-sm font-bold whitespace-nowrap">
-            See what&rsquo;s on
-          </a>
-          {popups && (
-            <a href="/sessions?show=popups" className={`${popupBtn} h-11 px-[22px] text-sm whitespace-nowrap`}>
-              See summer pop-ups
-            </a>
-          )}
-          <a href="#about" className="inline-flex items-center justify-center bg-transparent text-cream border-2 border-cream rounded-pill h-11 px-[22px] text-sm font-bold whitespace-nowrap">
-            What&rsquo;s Stretchy?
-          </a>
-          <a href="#how-it-works" className="inline-flex items-center justify-center bg-transparent text-cream border-2 border-cream rounded-pill h-11 px-[22px] text-sm font-bold whitespace-nowrap">
-            What&rsquo;s social pricing?
-          </a>
+          <div className="grid grid-cols-2 gap-2 lg:flex lg:gap-3 lg:flex-wrap">
+            {LOCATIONS.map((l) => (
+              <a
+                key={l.label}
+                href="#whats-on"
+                className="inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap"
+                style={{ backgroundColor: l.background, color: l.color }}
+              >
+                {l.label}
+              </a>
+            ))}
+            {/* Summer pop-ups (lib/popup.ts), in their green: only while there's one to book. */}
+            {popups && (
+              <a
+                href="/sessions?show=popups"
+                className="col-span-2 inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap"
+                style={{ backgroundColor: "#716F39", color: "#FFFFFF" }}
+              >
+                See summer pop-ups
+              </a>
+            )}
+          </div>
         </div>
       </div>
 
