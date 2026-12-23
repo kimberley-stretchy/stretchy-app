@@ -30,7 +30,7 @@ const rb = checkShoutInput({ name: "Sam", deliver: "link", rebookOf: "11111111-2
 check("re-book: keeps the called-off shout's id", rb.ok.rebookOf === "11111111-2222-3333-4444-555555555555");
 const rbBad = checkShoutInput({ name: "Sam", deliver: "link", rebookOf: "nope" }) as { ok: { rebookOf?: string } };
 check("re-book: ignores a bad id", rbBad.ok.rebookOf === undefined);
-check("inside 36 hrs: says no free cancelling, with the times", /Free cancelling closed 36 hours out/.test(noFreeCancel(new Date(Date.now() + 20 * 3600e3).toISOString())));
+check("inside 36 hrs: says no free cancelling, with the times", /Free cancelling closed 36 hours out/.test(noFreeCancel({ starts_at: new Date(Date.now() + 20 * 3600e3).toISOString() })));
 
 const base = { to: "x@example.com", name: "Kim", sessionTitle: "Herne Bay | Morning", date: "", sessionId: "s1", startsAt: new Date(Date.now() + 40 * 3600e3).toISOString(), shoutTo: "Sam", shoutCode: "abcdefgh23", shoutId: "sh1" };
 const has = (type: Parameters<typeof renderAttendeeEmail>[0], extra: object, ...words: string[]) => {

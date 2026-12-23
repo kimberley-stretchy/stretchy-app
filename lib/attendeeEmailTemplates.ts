@@ -21,6 +21,7 @@ import { venueLine, meetLine } from "@/lib/sessionDisplay";
 import { generalShareMessage } from "@/lib/shareMessage";
 import { SHOUT_LIVE, shoutPath, claimPath, againPath } from "@/lib/shoutWords";
 import { sessionShareMessage } from "@/lib/shareMessage";
+import { popupOf, popupPrice, popupPriceWith, freeCancelHours, POPUP_WEATHER, popupNamesLine } from "@/lib/popup";
 import { alwaysOn, AO_FREE, AO_ROOM, AO_ROOM_NOW } from "@/lib/alwaysOn";
 import { placeCount, yourPlaces, youOrCrew, bringNote, moreToGoAhead, inAndRoom, untilPriceDrops } from "@/lib/places";
 
@@ -74,7 +75,11 @@ function footerFor(type: AttendeeEmailType, p: AttendeeEmailPayload): EmailFoote
 // ── Everything a template needs, worked out once from the payload ────────────
 function context(p: AttendeeEmailPayload) {
   const n = placeCount(p.spots);
-  const min = p.minAttendees ?? 0;
+  // Pop-up · set price (lib/popup.ts): one price, no minimum, always goes ahead.
+  // With min at 0 every price-drop sum below switches itself off.
+  const pop = popupOf(p);
+  const cancelHrs = freeCancelHours(p);
+  const min = pop ? 0 : p.minAttendees ?? 0;
   const max = p.maxAttendees ?? 0;
   // attendeeCount is passed when the live count would be wrong at send time
   // (holds already marked charged or released).
@@ -83,7 +88,7 @@ function context(p: AttendeeEmailPayload) {
   const t = p.startsAt ? sessionTimes({ starts_at: p.startsAt, duration_mins: p.durationMins, state: p.sessionState }) : null;
   const before36 = t ? t.phase === "before36" : true;
   // Always going ahead (lib/alwaysOn.ts, until end of Feb 2027): it's going ahead whatever the numbers.
-  const ao = alwaysOn(p.startsAt);
+  const ao = !!pop || alwaysOn(p.startsAt);
   // Confirmed (36 hrs out, or HQ kept it alive), or always going ahead: it's going ahead, whatever the numbers.
   const goingAhead = p.sessionState === "confirmed" || p.sessionState === "locked" || ao;
   const opening = hasNumbers ? calculatePrice(p.costBase!, p.revenueTarget!, min) : null;
@@ -95,7 +100,7 @@ function context(p: AttendeeEmailPayload) {
   // next to the cap once more than the minimum are in.
   const rightNow = hasNumbers ? priceRightNow(p.costBase!, p.revenueTarget!, min, held) : null;
   return {
-    n, min, max, held, hasNumbers, t, before36, ao, goingAhead, opening, floor, maxNow, rightNow,
+    pop, cancelHrs, n, min, max, held, hasNumbers, t, before36, ao, goingAhead, opening, floor, maxNow, rightNow,
     sessionUrl: id ? `${APP_URL}/sessions/${id}` : `${APP_URL}/sessions`,
     manageUrl: id ? `${APP_URL}/hold/${id}` : `${APP_URL}/sessions`,
     shareUrl: id ? `${APP_URL}/hold/${id}?share=1` : `${APP_URL}/sessions`,
@@ -285,7 +290,7 @@ function whoCard(sc: Scheme, p: AttendeeEmailPayload, c: Ctx, opts: { extras?: b
   const base = c.manageUrl;
   const join = base.includes("?") ? "&" : "?";
   const link = c.sessionUrl;
-  const share = p.startsAt ? sessionShareMessage({ starts_at: p.startsAt, location_name: p.venue }, link) : null;
+  const share = p.startsAt ? sessionShareMessage({ starts_at: p.startsAt, location_name: p.venue, popup: p.popup }, link) : null;
   const text = share ? share.body : `Keen to join me at Stretchy? ${link}`;
   const copyPage = `${base}${join}share=1`;
   const icons = [
@@ -308,11 +313,11 @@ function whoCard(sc: Scheme, p: AttendeeEmailPayload, c: Ctx, opts: { extras?: b
 }
 
 /** The only links at the bottom of every email. */
-function links(sc: Scheme) {
+function links(sc: Scheme, c?: Ctx) {
   const a = (href: string, text: string) =>
     `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:${sc.text};font-weight:700;text-decoration:underline;">${text} ↗</a>`;
   // Same tint as the timing rows above them.
-  return `<p style="font-size:13px;color:${sc.text};margin:6px 0 4px;opacity:${TINT};">${a(`${APP_URL}/#how-it-works`, "How it works")} &nbsp;&nbsp; ${a(`${APP_URL}/terms#cancellation`, "Cancellation policy")}</p>`;
+  return `<p style="font-size:13px;color:${sc.text};margin:6px 0 4px;opacity:${TINT};">${c?.pop ? "" : `${a(`${APP_URL}/#how-it-works`, "How it works")} &nbsp;&nbsp; `}${a(`${APP_URL}/terms#cancellation`, "Cancellation policy")}</p>`;
 }
 
 /** Outlined card (social booking emails). */
@@ -355,7 +360,7 @@ function dayBox(sc: Scheme, p: AttendeeEmailPayload, c: Ctx, extra?: { row: Row;
     t && (p.venue || where) && { label: t.parkTime, bold: `Arrive at ${esc(p.venue ?? "the venue")}`, second: where ? esc(where) : null },
     t && meet && { label: t.arriveTime, bold: "Say kia ora", second: `${esc(meet)} Say hello to someone new.` },
     t && classTitle && { label: t.startTime, bold: esc(classTitle), second: `${p.durationMins || 60} minutes. Go at your own pace.` },
-    t && social && { label: t.endTime, bold: `Social Stretch at ${esc(social)}`, second: "Coffee and chats. Pay your own way." },
+    t && social && { label: t.endTime, bold: `Social Stretch at ${esc(social)}`, second: c.pop?.drink ? `Your ${esc(c.pop.drink)} is included in your ticket. Plus chats.` : "Coffee and chats. Pay your own way." },
     extra?.row,
   ];
 
@@ -411,6 +416,7 @@ const PENDING = " Nothing is held on your card until it’s going ahead.";
 
 // 1 / 1b / 1c — Place held (and "You're in" for someone joining inside 36 hrs)
 function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
+  if (c.pop) return popupHeld(p, c);
   if (c.ao && c.before36) return placeHeldAO(p, c);
   const late = !c.before36;
   const places = yourPlaces(c.n);
@@ -433,7 +439,7 @@ function placeHeld(p: AttendeeEmailPayload, c: Ctx) {
     ${greyRows(sc, late
       ? [c.ao ? { label: "Up to 36 hrs out", bold: "Free cancelling has closed", second: null } : { label: "Up to 36 hrs out", bold: "Going ahead ✓", second: "Free cancelling has closed." }, ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)]
       : [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c, c.ao ? " Nothing is held on your card until 36 hours out." : PENDING)])}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject, html };
 }
@@ -454,7 +460,7 @@ function placeHeldAO(p: AttendeeEmailPayload, c: Ctx) {
     ${whoCard(sc, p, c)}
     ${whiteButton(sc, c.manageUrl, "Manage my booking")}
     ${greyRows(sc, [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c, " Nothing is held on your card until 36 hours out.")])}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject, html };
 }
@@ -475,7 +481,7 @@ function thirtySixAO(p: AttendeeEmailPayload, c: Ctx) {
       { label: "From now", bold: "No free cancelling from here", second: "More people can still join. Once we’ve covered our session costs, the price drops for everyone." },
       { label: "30 mins out", bold: "Final price charged", second: c.maxNow != null ? `Joining closes. Never more than ${money(c.maxNow)}.` : "Joining closes. Never more than the max price shown." },
     ])}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject: `${subjectDate(p.startsAt)}See you soon — ${p.sessionTitle}`, html };
 }
@@ -496,7 +502,7 @@ function soClose(p: AttendeeEmailPayload, c: Ctx) {
       ${whoCard(sc, p, c)}
       ${whiteButton(sc, c.manageUrl, "Manage my booking")}
       ${p.isComp ? "" : greyRows(sc, [ROW_FREE(c), ROW_FINAL(c)])}
-      ${links(sc)}
+      ${links(sc, c)}
     `);
     return { subject, html };
   }
@@ -507,13 +513,14 @@ function soClose(p: AttendeeEmailPayload, c: Ctx) {
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
     <div style="height:6px;"></div>
     ${greyRows(sc, [ROW_FREE(c), ROW_ROOM(c), ROW_FINAL(c)])}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject, html };
 }
 
 // 4 — It's going ahead (36 hrs out, to people holding)
 function goingAhead(p: AttendeeEmailPayload, c: Ctx) {
+  if (c.pop) return popupSoon(p, c);
   if (c.ao) return thirtySixAO(p, c);
   const places = c.n === 1 ? "your place is" : `your ${c.n} places are`;
   const hitMin = c.min > 0 && c.held >= c.min;
@@ -525,13 +532,14 @@ function goingAhead(p: AttendeeEmailPayload, c: Ctx) {
     ${!p.isComp && c.maxNow != null ? priceBlock(sc, { big: money(c.maxNow), caption: "max per person · incl. GST", leftLabel: inAndRoom(c.held), c, endPrices: true }) : ""}
     ${p.isComp ? "" : greyRows(sc, [ROW_ROOM(c), { label: "30 mins out", bold: "Final price charged", second: c.maxNow != null ? `Never more than ${money(c.maxNow)}.` : null }])}
     ${whoCard(sc, p, c)}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject: `${subjectDate(p.startsAt)}It’s going ahead 🎉 ${p.sessionTitle}`, html };
 }
 
 // 5 — Still room (after 36 hrs, to people who tapped ♡)
 function stillRoom(p: AttendeeEmailPayload, c: Ctx) {
+  if (c.pop) return popupStillRoom(p, c);
   const hitMin = c.min > 0 && c.held >= c.min;
   const html = page("orange", (sc) => `
     ${h1(sc, c.ao ? "There’s still room. 📉" : "It’s going ahead, and there’s still room. 📉")}
@@ -540,13 +548,14 @@ function stillRoom(p: AttendeeEmailPayload, c: Ctx) {
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
     <div style="height:6px;"></div>
     ${greyRows(sc, [ROW_ROOM_NOW(c), ROW_FINAL_LATE(c)])}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject: c.ao ? `${subjectDate(p.startsAt)}Still room — ${p.sessionTitle}` : `${subjectDate(p.startsAt)}It’s going ahead — ${p.sessionTitle}. Still room 🎉`, html };
 }
 
 // 6 / 6b — Your final price (30 mins out)
 function finalPrice(p: AttendeeEmailPayload, c: Ctx) {
+  if (c.pop) return popupCharged(p, c);
   // The exact amount charged comes from the lock-in job; the fallback is the
   // same sum it does (final price at the headcount, never under the minimum).
   const eachCents = p.unitPriceCents ?? (c.hasNumbers ? Math.round(calculatePrice(p.costBase!, p.revenueTarget!, Math.max(c.held, c.min)) * 100) : null);
@@ -569,7 +578,7 @@ function finalPrice(p: AttendeeEmailPayload, c: Ctx) {
     ${shoutLinesBox(sc, p)}
     ${dayBox(sc, p, c)}
     ${whiteButton(sc, c.manageUrl, "Manage my booking")}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject, html };
 }
@@ -598,7 +607,7 @@ function notThisTime(p: AttendeeEmailPayload, c: Ctx) {
     ])}
     ${c.max > 0 && !p.calledOffByHQ ? outlineBox(sc, `${ends(sc.text, `${c.held} of ${c.min} · not this time`, `${c.max} max`, true)}${peopleDots(sc.text, c.held, c.min, c.max)}`) : ""}
     ${filledButton(sc, `${APP_URL}/sessions`, "See what’s next")}
-    ${links(sc)}
+    ${links(sc, c)}
   `, { highlight: false });
   return { subject: `Not this time — ${p.sessionTitle}`, html };
 }
@@ -633,7 +642,7 @@ function placeOnUs(p: AttendeeEmailPayload, c: Ctx) {
     ${dayBox(sc, p, c, { row: { label: c.n === 1 ? "Your place" : "Your places", bold: p.shoutFrom ? `Shouted by ${esc(p.shoutFrom)}` : "On us", second: c.goingAhead ? `${roomNow(c)}.` : need ? `${need}.` : c.held > 0 ? `${inAndRoom(c.held)}.` : null }, dots: c.max > 0 })}
     ${whoCard(sc, p, c)}
     ${p.newAccount ? filledButton(sc, loginUrl, "Set up my account") : whiteButton(sc, c.manageUrl, "Manage my booking")}
-    ${links(sc)}
+    ${links(sc, c)}
   `);
   return { subject: p.shoutFrom ? `${subjectDate(p.startsAt)}You’re in — ${p.shoutFrom} shouted you 🎁` : `${subjectDate(p.startsAt)}We’ve held you ${places} — on us 💛`, html };
 }
@@ -648,7 +657,7 @@ function cardFailed(p: AttendeeEmailPayload, c: Ctx) {
       "<strong>Nothing was charged, and no place is held yet.</strong> Want to try again? It only takes a minute, and a different card works too.",
     ])}
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
-    ${links(sc)}
+    ${links(sc, c)}
   `, { highlight: false });
   return { subject: `Your card didn’t go through — ${p.sessionTitle}`, html };
 }
@@ -665,7 +674,7 @@ function cardConfirmFailed(p: AttendeeEmailPayload, c: Ctx) {
       `If we don’t have a working card by then, ${c.n === 1 ? "your place goes" : "your places go"} back to the group.`,
     ])}
     ${filledButton(sc, `${c.manageUrl}/card`, "Update my card")}
-    ${links(sc)}
+    ${links(sc, c)}
   `, { highlight: false });
   return { subject: `Action needed: we couldn’t confirm your card — ${p.sessionTitle}`, html };
 }
@@ -681,7 +690,7 @@ function cardConfirmReminder(p: AttendeeEmailPayload, c: Ctx) {
       `After that, ${c.n === 1 ? "your place goes" : "your places go"} back to the group.`,
     ])}
     ${filledButton(sc, `${c.manageUrl}/card`, "Update my card")}
-    ${links(sc)}
+    ${links(sc, c)}
   `, { highlight: false });
   return { subject: `Reminder: your place needs a card — ${p.sessionTitle}`, html };
 }
@@ -695,7 +704,7 @@ function cardPlaceReleased(p: AttendeeEmailPayload, c: Ctx) {
       "Still keen? If there’s still room, you can join again up to 30 minutes before it starts.",
     ])}
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
-    ${links(sc)}
+    ${links(sc, c)}
   `, { highlight: false });
   return { subject: `Your place has been released — ${p.sessionTitle}`, html };
 }
@@ -733,7 +742,7 @@ function shoutSent(p: AttendeeEmailPayload, c: Ctx) {
           { href: `mailto:?subject=${encodeURIComponent("I've shouted you a place at Stretchy 🎁")}&body=${encodeURIComponent(`Claim it here: ${claimUrl}`)}`, icon: "email", alt: "Email" },
           { href: manageUrl, icon: "link", alt: "Copy link" },
         ], `<p style="margin:14px 4px 0;font-size:13px;line-height:1.5;color:${sc.bg};word-break:break-all;">Or copy it: <a href="${claimUrl}" style="color:${sc.bg};font-weight:700;">${claimUrl.replace(/^https?:\/\//, "")}</a></p>`)
-      : card(sc, `<p style="margin:0;font-size:15px;line-height:1.5;color:${sc.text};">📣 <strong>Give ${to} a heads-up</strong>, and ask them to check junk.</p>`)}${dayBox(sc, p, c)}${p.shoutPaid ? card(sc, `${cardLabel(sc, "What you paid")}${display(sc, esc(p.shoutPaid), 32, "0 0 4px")}<p style="margin:0;font-size:13px;color:${sc.text};">Today, never more. Any difference comes back to your card 30 mins before.</p>`) : ""}${whiteButton(sc, manageUrl, "Manage my shout")}${msg(sc, `We'll let you know when ${to} claims it.`)}${signOff(sc)}
+      : card(sc, `<p style="margin:0;font-size:15px;line-height:1.5;color:${sc.text};">📣 <strong>Give ${to} a heads-up</strong>, and ask them to check junk.</p>`)}${dayBox(sc, p, c)}${p.shoutPaid ? card(sc, `${cardLabel(sc, "What you paid")}${display(sc, esc(p.shoutPaid), 32, "0 0 4px")}<p style="margin:0;font-size:13px;color:${sc.text};">${c.pop ? (c.pop.drink ? `${esc(c.pop.drink.charAt(0).toUpperCase() + c.pop.drink.slice(1))} included.` : "All paid for.") : "Today, never more. Any difference comes back to your card 30 mins before."}</p>`) : ""}${whiteButton(sc, manageUrl, "Manage my shout")}${msg(sc, `We'll let you know when ${to} claims it.`)}${signOff(sc)}
   `);
   return { subject: `You've shouted ${p.shoutTo ?? "a mate"} a place 🎁`, html };
 }
@@ -773,7 +782,7 @@ function shoutCalledOff(p: AttendeeEmailPayload, c: Ctx) {
   if (p.shoutRole === "mate") {
     const from = esc(p.shoutFrom ?? "Your mate");
     const html = page("cream", (sc) => `
-    ${h1(sc, "Change of plan. 💛")}${hey(sc, esc(p.name))}${msg(sc, `${from} can't shout you a place at <strong>${esc(p.sessionTitle)}</strong> after all, so it's been cancelled. You don't pay a thing.`)}${msg(sc, "Still keen? There's often room. Hold your own place, and the price keeps dropping as more people join.")}${filledButton(sc, c.sessionUrl, "Have a look")}${signOff(sc, "Hope to see you soon")}
+    ${h1(sc, "Change of plan. 💛")}${hey(sc, esc(p.name))}${msg(sc, `${from} can't shout you a place at <strong>${esc(p.sessionTitle)}</strong> after all, so it's been cancelled. You don't pay a thing.`)}${msg(sc, `Still keen? There's often room. Hold your own place${c.pop ? "." : ", and the price keeps dropping as more people join."}`)}${filledButton(sc, c.sessionUrl, "Have a look")}${signOff(sc, "Hope to see you soon")}
   `);
     return { subject: `Change of plan — ${p.sessionTitle}`, html };
   }
@@ -794,10 +803,10 @@ function shoutReleased(p: AttendeeEmailPayload, c: Ctx) {
   const html = page("cream", (sc) => p.shoutRefund ? `
     ${h1(sc, `${to} can't make it. 💛`)}${hey(sc, esc(p.name))}${msg(sc, `${to} can't make it to <strong>${esc(p.sessionTitle)}</strong>, so we've let their place go.`)}${card(sc, `${cardLabel(sc, "Back to your card")}${display(sc, esc(p.shoutRefund), 32, "0 0 4px")}<p style="margin:0;font-size:13px;color:${sc.text};">Refunded in full. It can take a few days to show.</p>`)}${filledButton(sc, manageUrl, "Shout someone else")}${signOff(sc)}
   ` : `
-    ${h1(sc, `${to} can't make it. 💛`)}${hey(sc, esc(p.name))}${msg(sc, `${to} can't make it to <strong>${esc(p.sessionTitle)}</strong>. It's inside 36 hours, so no free cancelling, but the place is still yours to pass on.`)}${claimUrl ? card(sc, `${cardLabel(sc, "Send your gift link to someone else")}<p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:${sc.text};word-break:break-all;"><a href="${claimUrl}" style="color:${sc.text};font-weight:700;">${claimUrl}</a></p>${pillRow(sc, [
+    ${h1(sc, `${to} can't make it. 💛`)}${hey(sc, esc(p.name))}${msg(sc, `${to} can't make it to <strong>${esc(p.sessionTitle)}</strong>. It's inside ${c.cancelHrs} hours, so no free cancelling, but the place is still yours to pass on.`)}${claimUrl ? card(sc, `${cardLabel(sc, "Send your gift link to someone else")}<p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:${sc.text};word-break:break-all;"><a href="${claimUrl}" style="color:${sc.text};font-weight:700;">${claimUrl}</a></p>${pillRow(sc, [
       { href: `https://wa.me/?text=${encodeURIComponent(`I've shouted you a place at Stretchy 🎁 Claim it here: ${claimUrl}`)}`, text: "WhatsApp" },
       { href: `sms:?&body=${encodeURIComponent(`I've shouted you a place at Stretchy 🎁 Claim it here: ${claimUrl}`)}`, text: "Text" },
-    ], "0 0 4px")}`) : ""}${msg(sc, "Any difference from the final price comes back to your card 30 mins before.")}${whiteButton(sc, manageUrl, "Manage my shout", 10)}${signOff(sc)}
+    ], "0 0 4px")}`) : ""}${c.pop ? "" : msg(sc, "Any difference from the final price comes back to your card 30 mins before.")}${whiteButton(sc, manageUrl, "Manage my shout", 10)}${signOff(sc)}
   `);
   return { subject: `${p.shoutTo ?? "Your mate"} can't make it — ${p.sessionTitle}`, html };
 }
@@ -811,7 +820,7 @@ function shoutUnclaimedNudge(p: AttendeeEmailPayload, c: Ctx) {
     ${h1(sc, `${to} hasn't claimed it yet.`)}${hey(sc, esc(p.name))}${msg(sc, `The place you shouted ${to} at <strong>${esc(p.sessionTitle)}</strong> is still waiting. A quick nudge?`)}${claimUrl ? card(sc, `${cardLabel(sc, `Gift link for ${to}`)}<p style="margin:0 0 12px;font-size:14px;line-height:1.5;color:${sc.text};word-break:break-all;"><a href="${claimUrl}" style="color:${sc.text};font-weight:700;">${claimUrl}</a></p>${pillRow(sc, [
       { href: `https://wa.me/?text=${encodeURIComponent(`I've shouted you a place at Stretchy 🎁 Claim it here: ${claimUrl}`)}`, text: "WhatsApp" },
       { href: `sms:?&body=${encodeURIComponent(`I've shouted you a place at Stretchy 🎁 Claim it here: ${claimUrl}`)}`, text: "Text" },
-    ], "0 0 4px")}`) : ""}${dayBox(sc, p, c)}${filledButton(sc, manageUrl, p.shoutDeliver === "email" ? "Send it again" : "Manage my shout")}${msg(sc, `Send it to someone else, or cancel. Free to cancel until 36 hours out.`)}${signOff(sc)}
+    ], "0 0 4px")}`) : ""}${dayBox(sc, p, c)}${filledButton(sc, manageUrl, p.shoutDeliver === "email" ? "Send it again" : "Manage my shout")}${msg(sc, `Send it to someone else, or cancel. Free to cancel until ${c.cancelHrs} hours out.`)}${signOff(sc)}
   `);
   return { subject: `${p.shoutTo ?? "Your mate"} hasn't claimed their place yet`, html };
 }
@@ -853,6 +862,104 @@ function buddySolo(p: AttendeeEmailPayload, c: Ctx) {
     ${h1(sc, "No digital buddies this week. 👋")}${hey(sc, esc(p.name))}${msg(sc, `See you at ${esc(p.sessionTitle)}. You're the only one on Buddy Me Up this time, so no digital buddies this week.`)}${msg(sc, `But turn up in person and there are plenty of people to say hi to in real life. When in doubt, find ${gem}, or ${teacher}. They'll help you meet people.`)}${p.ownHello ? `${msg(sc, "And use your hello in person too:")}${card(sc, quote(sc, p.ownHello))}` : ""}${msg(sc, "If someone else switches on Buddy Me Up before joining closes, we'll match you up and let you know. If not, give it another go next time.")}${whoCard(sc, p, c, { extras: false })}${whiteButton(sc, manage, "Manage my booking", 10)}${pillRow(sc, [{ href: `${manage}?buddy=off`, text: "Turn off buddy" }], "0 0 4px")}${signOff(sc)}
   `);
   return { subject: "Buddy Me Up: no digital buddies this week", html };
+}
+
+// ── Pop-ups · set price (lib/popup.ts, KINSHIP_POPUPS_BRIEF.md) ──────────────
+// One price with the drink included, free to cancel up to 24 hours before, and a
+// weather call the night before. Never mentions price drops or a minimum.
+
+/** "$30, with your coffee, matcha or tea included" (one place or several). */
+function popupPriceRow(p: AttendeeEmailPayload, c: Ctx): Row {
+  const pop = c.pop!;
+  const drink = pop.drink ? `${esc(pop.drink.charAt(0).toUpperCase() + pop.drink.slice(1))} included.` : null;
+  if (p.isComp) return { label: "Price", bold: "Nothing to pay", second: drink };
+  return c.n === 1
+    ? { label: "Price", bold: popupPrice(pop), second: drink }
+    : { label: "Price", bold: `${popupPrice({ ...pop, price: pop.price * c.n })} for your ${c.n} places`, second: `${popupPrice(pop)} each. ${drink ?? ""}`.trim() };
+}
+function popupRows(c: Ctx, canStillCancel: boolean): (Row | false)[] {
+  const pop = c.pop!;
+  return [
+    { label: `Up to ${c.cancelHrs} hrs before`, bold: canStillCancel ? "Free to cancel" : "Free cancelling has closed", second: null },
+    !!pop.outdoors && { label: "The night before", bold: "We make the weather call", second: POPUP_WEATHER },
+    { label: "30 mins before", bold: `We charge your card ${c.n === 1 ? popupPrice(pop) : popupPrice({ ...pop, price: pop.price * c.n })}`, second: null },
+  ];
+}
+const popupCanCancel = (p: AttendeeEmailPayload, c: Ctx) => !p.startsAt || Date.now() < new Date(p.startsAt).getTime() - c.cancelHrs * 3600_000;
+/** "We share your first name with Kinship…" */
+const popupPrivacy = (sc: Scheme, c: Ctx) => {
+  const line = popupNamesLine(c.pop!);
+  return line ? `<p style="font-size:13px;line-height:1.5;color:${sc.text};margin:0 0 14px;">${esc(line)}</p>` : "";
+};
+
+// 1 (pop-up) — Your place is held
+function popupHeld(p: AttendeeEmailPayload, c: Ctx) {
+  const pop = c.pop!;
+  const free = popupCanCancel(p, c);
+  const held = c.n === 1 ? "Your place is held" : `Your ${c.n} places are held`;
+  const html = page("olive", (sc) => `
+    ${h1(sc, `${held}. 🙌`)}
+    ${intro(sc, p, [
+      `<strong>We can’t wait to move with ${youOrCrew(c.n)}${pop.outdoors ? " outside" : ""}${pop.venueShort ? ` at ${esc(pop.venueShort)}` : ""}.</strong>`,
+      `It’s ${esc(popupPriceWith(pop))}${c.n > 1 ? ", each" : ""}. Nothing’s charged yet${free ? `, and it’s free to cancel up to ${c.cancelHrs} hours before` : ""}.${pop.outdoors ? " We’ll make the weather call the night before and let you know." : ""}`,
+    ])}
+    ${dayBox(sc, p, c, { row: popupPriceRow(p, c) })}
+    ${whoCard(sc, p, c)}
+    ${whiteButton(sc, c.manageUrl, "Manage my booking")}
+    ${greyRows(sc, popupRows(c, free))}
+    ${popupPrivacy(sc, c)}
+    ${links(sc, c)}
+  `);
+  return { subject: `${subjectDate(p.startsAt)}${held} — ${p.sessionTitle}`, html };
+}
+
+// 4 (pop-up) — 36 hrs out: the details again. Still free to cancel until 24 hrs before.
+function popupSoon(p: AttendeeEmailPayload, c: Ctx) {
+  const pop = c.pop!;
+  const free = popupCanCancel(p, c);
+  const html = page("olive", (sc) => `
+    ${h1(sc, c.n === 1 ? "Thanks for holding your place." : `Thanks for holding your ${c.n} places.`)}
+    ${intro(sc, p, [
+      `Here’s everything you need for the day.${pop.outdoors ? " We’ll make the weather call the night before and let you know." : ""}${p.isComp ? ` ${nothingToPay(p)}` : free ? ` Plans changed? It’s free to cancel up to ${c.cancelHrs} hours before.` : ""}`,
+    ])}
+    ${dayBox(sc, p, c, { row: popupPriceRow(p, c) })}
+    ${whoCard(sc, p, c)}
+    ${whiteButton(sc, c.manageUrl, "Manage my booking")}
+    ${p.isComp ? "" : greyRows(sc, popupRows(c, free))}
+    ${popupPrivacy(sc, c)}
+    ${links(sc, c)}
+  `);
+  return { subject: `${subjectDate(p.startsAt)}See you soon — ${p.sessionTitle}`, html };
+}
+
+// 5 (pop-up) — Still room (people who tapped ♡)
+function popupStillRoom(p: AttendeeEmailPayload, c: Ctx) {
+  const pop = c.pop!;
+  const html = page("olive", (sc) => `
+    ${h1(sc, "There’s still room. 👋")}
+    ${intro(sc, p, [`There’s still room at ${esc(p.sessionTitle)}, and you can join up to <strong>30 minutes before</strong>. It’s ${esc(popupPriceWith(pop))}. Come move with us.`])}
+    ${filledButton(sc, c.sessionUrl, "Hold my place")}
+    <div style="height:6px;"></div>
+    ${greyRows(sc, popupRows(c, popupCanCancel(p, c)))}
+    ${links(sc, c)}
+  `);
+  return { subject: `${subjectDate(p.startsAt)}Still room — ${p.sessionTitle}`, html };
+}
+
+// 6 (pop-up) — Charged, 30 mins before
+function popupCharged(p: AttendeeEmailPayload, c: Ctx) {
+  const pop = c.pop!;
+  const cents = (p.unitPriceCents ?? Math.round(pop.price * 100)) * c.n;
+  const total = popupPrice({ ...pop, price: cents / 100 });
+  const html = page("olive", (sc) => `
+    ${h1(sc, "See you shortly. 🕺")}
+    ${intro(sc, p, [`<strong>${p.isComp ? nothingToPay(p) : `We’ve charged your card ${total}${c.n > 1 ? ` for your ${c.n} places` : ""}${pop.drink ? `, ${esc(pop.drink)} included` : ""}.`}</strong> Here’s everything you need for today.`])}
+    ${shoutLinesBox(sc, p)}
+    ${dayBox(sc, p, c, { row: popupPriceRow(p, c) })}
+    ${whiteButton(sc, c.manageUrl, "Manage my booking")}
+    ${links(sc, c)}
+  `);
+  return { subject: `See you shortly — ${p.sessionTitle}`, html };
 }
 
 export function renderAttendeeEmail(type: AttendeeEmailType, p: AttendeeEmailPayload): { subject: string; html: string } {

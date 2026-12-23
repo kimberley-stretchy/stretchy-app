@@ -313,6 +313,7 @@ export interface AttendeeEmailPayload {
   costBase?: number;
   revenueTarget?: number;
   sessionState?: string;
+  popup?: unknown;            // pop-up · set price setting (lib/popup.ts), or null
   locationAddress?: string;
   styleLine?: string;         // "Vinyasa yoga"
   level?: string;             // "all levels"

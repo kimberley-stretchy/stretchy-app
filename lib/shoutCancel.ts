@@ -1,3 +1,4 @@
+import { popupOf, canCancelFree, freeCancelEnds, freeCancelHours } from "@/lib/popup";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import { phase, goNoGo, finalCharge, formatDayTime } from "@/lib/sessionTimes";
@@ -66,8 +67,15 @@ async function emailGiver(admin: SupabaseClient, s: ShoutRow, session: Session, 
   await sendAttendeeEmail(type, { ...(await emailBase(admin, session)), to: giver.email, name: giver.first, shoutTo: s.recipient_name, shoutCode: s.code, shoutDeliver: s.deliver, shoutId: s.id, ...extra } as AttendeeEmailPayload);
 }
 
+/** Still free to cancel? Up to 36 hrs out, or 24 hrs before for a pop-up (lib/popup.ts). */
+export function freeNow(session: Session): boolean {
+  return popupOf(session) ? canCancelFree({ starts_at: session.starts_at, popup: session.popup }) : phase(session.starts_at, session.state) === "before36";
+}
+
 /** The "you can't cancel now" message, the one place real dates are shown. */
-export function noFreeCancel(startsAt: string) {
+export function noFreeCancel(session: Session) {
+  const startsAt = session.starts_at as string;
+  if (popupOf(session)) return `Free cancelling closed ${freeCancelHours(session)} hours before (${formatDayTime(freeCancelEnds({ starts_at: startsAt, popup: session.popup }))}). Something serious come up? Get in touch.`;
   return `Free cancelling closed 36 hours out (${formatDayTime(goNoGo(startsAt))}). The final price is charged 30 minutes before (${formatDayTime(finalCharge(startsAt))}) and any difference comes back to your card. Something serious come up? Get in touch.`;
 }
 
@@ -143,7 +151,7 @@ export async function giverCancelShout(admin: SupabaseClient, stripe: Stripe, sh
   if (s.state !== "paid" && s.state !== "claimed") return { error: "This shout can’t be cancelled now.", status: 400 } as const;
   const session = await loadSession(admin, s.session_id);
   if (!session) return { error: "Session not found", status: 404 } as const;
-  if (phase(session.starts_at, session.state) !== "before36") return { error: noFreeCancel(session.starts_at), status: 400 } as const;
+  if (!freeNow(session)) return { error: noFreeCancel(session), status: 400 } as const;
 
   if (!(await move(admin, s.id, [s.state], { state: "refunded", refund_cents: s.amount_cents, cancelled_at: new Date().toISOString() }))) {
     return { error: "This shout has just changed. Refresh and try again.", status: 409 } as const;
@@ -191,13 +199,13 @@ export async function mateCancelsClaimed(admin: SupabaseClient, stripe: Stripe, 
   if (!s || s.claimed_user_id !== mateId || s.state !== "claimed") return { error: "No active place found", status: 404 } as const;
   const session = await loadSession(admin, s.session_id);
   if (!session) return { error: "Session not found", status: 404 } as const;
-  if (phase(session.starts_at, session.state) !== "before36") return { error: noFreeCancel(session.starts_at), status: 400 } as const;
+  if (!freeNow(session)) return { error: noFreeCancel(session), status: 400 } as const;
   return releaseForMate(admin, stripe, s, session, "claimed");
 }
 
 async function releaseForMate(admin: SupabaseClient, stripe: Stripe, s: ShoutRow & { declined_at?: string | null }, session: Session, from: "paid" | "claimed") {
   const name = firstNameOnly(s.recipient_name);
-  if (phase(session.starts_at, session.state) === "before36") {
+  if (freeNow(session)) {
     if (!(await move(admin, s.id, [from], { state: "released", refund_cents: s.amount_cents, cancelled_at: new Date().toISOString() }))) return { ok: true } as const;
     try {
       await refundAll(stripe, s, "released");

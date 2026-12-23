@@ -1,5 +1,6 @@
 "use client";
 
+import { popupOf, popupPrice, freeCancelHours, type Popup } from "@/lib/popup";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { loadStripe, type Stripe as StripeJs } from "@stripe/stripe-js";
@@ -236,6 +237,7 @@ export default function ShoutPage({ params }: { params: { id: string } }) {
         sessionId={params.id}
         token={token!}
         amountCents={info.amountCents!}
+        popup={popupOf(session)}
         savedCard={info.savedCard}
         who={first || "them"}
         details={{ name: name.trim(), deliver: deliver!, email: email.trim(), permission, hidePrice, note: noteOpen ? note : "", rebookOf: rebook?.id }}
@@ -351,7 +353,7 @@ function GiftLink({ name, url }: { name: string; url: string }) {
 
 type Details = { name: string; deliver: "email" | "link"; email: string; permission: boolean; hidePrice: boolean; note: string; rebookOf?: string };
 
-function PayStep(props: { sessionId: string; token: string; amountCents: number; savedCard: Info["savedCard"]; who: string; details: Details; onBack: () => void; onDone: (d: Done) => void }) {
+function PayStep(props: { sessionId: string; token: string; amountCents: number; popup: Popup | null; savedCard: Info["savedCard"]; who: string; details: Details; onBack: () => void; onDone: (d: Done) => void }) {
   const [useSaved, setUseSaved] = useState(!!props.savedCard);
   const options = useMemo(() => ({
     mode: "payment" as const,
@@ -365,15 +367,17 @@ function PayStep(props: { sessionId: string; token: string; amountCents: number;
   return (
     <div className="border-2 rounded-[22px] p-4 flex flex-col gap-3 bg-white" style={{ borderColor: INK }}>
       <div>
-        <p className="m-0 font-bold text-[22px] leading-tight">{money(props.amountCents)} today, never more.</p>
-        <p className="m-0 text-sm" style={{ color: GREY }}>Any difference comes back to your card 30 mins before.</p>
+        <p className="m-0 font-bold text-[22px] leading-tight">{props.popup ? popupPrice(props.popup) : `${money(props.amountCents)} today, never more.`}</p>
+        <p className="m-0 text-sm" style={{ color: GREY }}>
+          {!props.popup ? "Any difference comes back to your card 30 mins before." : props.popup.drink ? `Paid today. Their ${props.popup.drink} is included.` : "Paid today."}
+        </p>
       </div>
       <InfoRows
         ruleColor={INK}
         labelWidth={84}
         rows={[
-          { label: "Up to 36 hrs out", bold: "Free to cancel", grey: "Full refund." },
-          { label: "36 hrs → 30 mins", bold: "No free cancelling from here", grey: undefined },
+          { label: props.popup ? `Up to ${freeCancelHours({ popup: props.popup })} hrs before` : "Up to 36 hrs out", bold: "Free to cancel", grey: "Full refund." },
+          !props.popup && { label: "36 hrs → 30 mins", bold: "No free cancelling from here", grey: undefined },
           { label: "If we cancel", bold: `Re-book ${props.who} or full refund`, grey: "Your choice." },
         ]}
       />
