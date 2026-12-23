@@ -55,12 +55,12 @@ export default function Hero() {
 
       <div className="order-1 lg:order-2 px-[18px] pt-[26px] lg:p-[44px_44px_44px_0]">
         <Image
-          src="/images/marketing/hero-mat-mugs.jpg"
-          alt="Two mugs on a mat in the grass"
-          width={640}
-          height={520}
+          src="/images/marketing/hero-social-stretch.jpg"
+          alt="Stretchy-goers having coffee and chats outside Honey Sundays"
+          width={900}
+          height={1200}
           priority
-          className="block w-full h-[230px] lg:h-[520px] object-cover rounded-2xl lg:rounded-[20px] border-2 border-ink"
+          className="block w-full h-[230px] lg:h-[520px] object-cover object-bottom rounded-2xl lg:rounded-[20px] border-2 border-ink"
         />
       </div>
     </div>
