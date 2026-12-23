@@ -50,7 +50,7 @@ export default function Hero({ popups = false }: { popups?: boolean }) {
               </a>
             ))}
             {/* Kinship, Takapuna and all summer pop-ups (lib/popup.ts), only while there's one to book. Takapuna in the pop-up green, all pop-ups in red (Kimberley, 24 Dec 2026). */}
-            {popups && ["Takapuna AM", "See summer pop-ups"].map((label) => (
+            {popups && ["Takapuna AM", "Takapuna Pop-ups"].map((label) => (
               <a
                 key={label}
                 href="/sessions?show=popups"

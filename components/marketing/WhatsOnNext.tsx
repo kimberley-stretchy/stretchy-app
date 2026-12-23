@@ -7,7 +7,7 @@ import { roomLabel } from "@/lib/places";
 import { phase, formatDay, formatTimeRange } from "@/lib/sessionTimes";
 import { locationTheme } from "@/lib/locationColours";
 import PriceEnds from "@/components/PriceEnds";
-import { popupOf, popupPrice } from "@/lib/popup";
+import { popupOf, popupPrice, popupPriceLine } from "@/lib/popup";
 
 export type MarketingSession = {
   id: string;
@@ -229,12 +229,12 @@ export default function WhatsOnNext({
 
       {/* Side by side on desktop (one row), stacked on phones. */}
       {notifySessions.length > 0 && (
-      <div className={`flex flex-col gap-4 lg:grid lg:gap-5 lg:items-stretch ${notifySessions.length === 1 ? "lg:grid-cols-1" : notifySessions.length === 2 ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
+      <div className={`flex flex-col gap-4 lg:grid ${notifySessions.length >= 4 ? "lg:gap-4" : "lg:gap-5"} lg:items-stretch ${notifySessions.length === 1 ? "lg:grid-cols-1" : notifySessions.length === 2 ? "lg:grid-cols-2" : notifySessions.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
       {notifySessions.map((n) => (
-        <div key={n.id} className="flex flex-col justify-between gap-4 lg:gap-5 border-2 border-dashed border-ink/75 rounded-[18px] lg:rounded-[20px] p-[18px] lg:p-[20px_24px] text-ink/75">
+        <div key={n.id} className={`flex flex-col justify-between gap-4 lg:gap-5 border-2 border-dashed border-ink/75 rounded-[18px] lg:rounded-[20px] p-[18px] ${notifySessions.length >= 4 ? "lg:p-[18px]" : "lg:p-[20px_24px]"} text-ink/75`}>
           <div>
             <div className="font-mono text-[9px] lg:text-[10px] font-extrabold tracking-[0.11em] lg:tracking-[0.12em]">ALSO COMING UP</div>
-            <div className="font-display text-[22px] lg:text-[23px] leading-none mt-1.5">
+            <div className={`font-display text-[22px] ${notifySessions.length >= 4 ? "lg:text-[19px]" : "lg:text-[23px]"} leading-none mt-1.5`}>
               {(n.title ?? `${n.location_name} | ${timeOfDay(n.starts_at)}`).toUpperCase()}
             </div>
             <div className="flex flex-wrap gap-1.5 mt-2.5">
@@ -246,7 +246,8 @@ export default function WhatsOnNext({
               </span>
             </div>
             <div className="text-xs lg:text-[13px] font-semibold mt-2.5">
-              {formatPrice(calculatePrice(n.cost_base, n.revenue_target, n.min_attendees))} max &middot; {n.min_attendees} needed
+              {/* Pop-up · set price (lib/popup.ts): one price, no minimum. */}
+              {popupOf(n) ? popupPriceLine(popupOf(n)!) : <>{formatPrice(calculatePrice(n.cost_base, n.revenue_target, n.min_attendees))} max &middot; {n.min_attendees} needed</>}
             </div>
           </div>
           <Link
