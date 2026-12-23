@@ -2,14 +2,16 @@ import Image from "next/image";
 import { locationTheme } from "@/lib/locationColours";
 
 // One pill per regular session, in its location's colour (lib/locationColours.ts).
-// All go down to "What's on next". Herne Bay's purple is the hero background,
-// so any pill that would vanish is reversed: cream with purple text.
-const HERO_PURPLE = "#902F8A";
+// All go down to "What's on next". Two differ here only (Kimberley, 23 Dec 2026):
+// Herne Bay is green for now, as its purple is the hero background, and
+// St Heliers has purple text on its yellow.
+const HERO_COLOURS: Record<string, { background?: string; color?: string }> = {
+  "Herne Bay AM": { background: "#716F39", color: "#FFFFFF" },
+  "St Heliers PM": { color: "#902F8A" },
+};
 const LOCATIONS = ["St Heliers PM", "Ōrākei AM", "Ponsonby PM", "Herne Bay AM"].map((label) => {
   const t = locationTheme({ title: label });
-  return t.accent === HERO_PURPLE
-    ? { label, background: "#F7F0E8", color: HERO_PURPLE }
-    : { label, background: t.accent, color: t.onAccent };
+  return { label, background: t.accent, color: t.onAccent, ...HERO_COLOURS[label] };
 });
 
 export default function Hero() {
