@@ -124,6 +124,17 @@ async function getUpcomingSessions(): Promise<{ open: MarketingSession[]; notify
     popup: popupById.get(s.id) ?? null,
   }));
 
+  // One-off (Kimberley, 24 Dec 2026): while St Heliers 7 Jan is the first big card,
+  // Ponsonby 14 Jan takes the second and St Heliers 14 Jan goes underneath, so
+  // people see different sessions. Once 7 Jan has been, the usual order is back
+  // by itself and this can be deleted.
+  const isOn = (m: MarketingSession | undefined, place: string, day: string) =>
+    !!m && key(m.title ?? null).startsWith(place) &&
+    new Date(m.starts_at).toLocaleDateString("en-CA", { timeZone: "Pacific/Auckland" }) === day;
+  if (isOn(mapped[0], "st heliers", "2027-01-07") && isOn(mapped[1], "st heliers", "2027-01-14") && isOn(mapped[2], "ponsonby", "2027-01-14")) {
+    [mapped[1], mapped[2]] = [mapped[2], mapped[1]];
+  }
+
   return {
     open: mapped.slice(0, 2),
     notify: mapped.slice(2),
