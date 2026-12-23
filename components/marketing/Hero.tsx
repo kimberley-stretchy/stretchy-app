@@ -2,14 +2,16 @@ import Image from "next/image";
 import { locationTheme } from "@/lib/locationColours";
 
 // One pill per regular session, in its location's colour (lib/locationColours.ts).
-// All go down to "What's on next". Herne Bay's purple is the hero background,
-// so any pill that would vanish is reversed: cream with purple text.
-const HERO_PURPLE = "#902F8A";
+// All go down to "What's on next". Two differ here only (Kimberley, 23 Dec 2026):
+// Herne Bay is green for now, as its purple is the hero background, and
+// St Heliers has purple text on its yellow.
+const HERO_COLOURS: Record<string, { background?: string; color?: string }> = {
+  "Herne Bay AM": { background: "#716F39", color: "#FFFFFF" },
+  "St Heliers PM": { color: "#902F8A" },
+};
 const LOCATIONS = ["St Heliers PM", "Ōrākei AM", "Ponsonby PM", "Herne Bay AM"].map((label) => {
   const t = locationTheme({ title: label });
-  return t.accent === HERO_PURPLE
-    ? { label, background: "#F7F0E8", color: HERO_PURPLE }
-    : { label, background: t.accent, color: t.onAccent };
+  return { label, background: t.accent, color: t.onAccent, ...HERO_COLOURS[label] };
 });
 
 export default function Hero({ popups = false }: { popups?: boolean }) {
@@ -63,12 +65,12 @@ export default function Hero({ popups = false }: { popups?: boolean }) {
 
       <div className="order-1 lg:order-2 px-[18px] pt-[26px] lg:p-[44px_44px_44px_0]">
         <Image
-          src="/images/marketing/hero-mat-mugs.jpg"
-          alt="Two mugs on a mat in the grass"
-          width={640}
-          height={520}
+          src="/images/marketing/hero-social-stretch.jpg"
+          alt="Stretchy-goers having coffee and chats outside Honey Sundays"
+          width={900}
+          height={1200}
           priority
-          className="block w-full h-[230px] lg:h-[520px] object-cover rounded-2xl lg:rounded-[20px] border-2 border-ink"
+          className="block w-full h-[230px] lg:h-[520px] object-cover object-bottom rounded-2xl lg:rounded-[20px] border-2 border-ink"
         />
       </div>
     </div>

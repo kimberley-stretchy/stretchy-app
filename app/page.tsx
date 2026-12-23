@@ -279,8 +279,8 @@ export default async function HomePage() {
       <SuggestBand suggestions={suggestionsToShow} />
       <SocialStretchBand />
       <BuddyBand />
-      <OpportunitiesBand />
       <StretchyFundBand total={fundTotal} />
+      <OpportunitiesBand />
       <Testimonials />
       <MarketingFooter />
       <TestingPopup />

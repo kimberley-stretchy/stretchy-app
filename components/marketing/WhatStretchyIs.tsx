@@ -20,9 +20,11 @@ export default function WhatStretchyIs() {
           We started in Auckland in 2024 — community-led yoga classes built on the idea that movement is better together.
           <span className="hidden lg:inline"> Stretching bodies, minds and social circles beyond the walls of a yoga studio.</span>
         </p>
-        <p className="m-0 text-[15px] leading-[1.45] lg:leading-[1.55] font-bold max-w-[520px]">
-          Stretchy is now back — new and improved.
-          <span className="hidden lg:inline"> Made for fairer movement together.</span> The more people who join a Stretchy session, the less everyone pays.
+        <p className="m-0 text-sm lg:text-[15px] leading-[1.55] max-w-[520px]">
+          Stretchy is always a 1hr yoga or movement practice, followed by a &lsquo;Social Stretch&rsquo;, aka chats &amp; connection over drinks at a local caf&eacute; or bar.
+        </p>
+        <p className="m-0 text-sm lg:text-[15px] leading-[1.55] max-w-[520px]">
+          Stretchy also runs on &ldquo;people-powered pricing&rdquo;: the more people who come together, the better value it gets for all. Once we&rsquo;ve covered our session costs, the price begins to split between everyone there, making our sessions both social and accessible. More on that below.
         </p>
         <Image
           src="/images/marketing/bayfield-hall-practice.jpg"

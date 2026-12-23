@@ -26,11 +26,11 @@ function saveVoted(voted: Set<string>) {
 
 function HeartIcon({ voted }: { voted: boolean }) {
   return (
-    <svg viewBox="0 0 24 22" width="20" height="18" className="lg:w-[22px] lg:h-5" aria-hidden>
+    <svg viewBox="0 0 24 22" width="20" height="18" aria-hidden>
       <path
         d="M12 20.2 3.6 12A5.3 5.3 0 0 1 12 5.4a5.3 5.3 0 0 1 8.4 6.6Z"
-        fill={voted ? "#F7F0E8" : "none"}
-        stroke="#F7F0E8"
+        fill={voted ? "#14110F" : "none"}
+        stroke="#14110F"
         strokeWidth={2.2}
         strokeLinejoin="round"
       />
@@ -46,14 +46,14 @@ function SuggestionRow({ s, voted, onVote }: { s: BoardSuggestion; voted: boolea
       onClick={() => onVote(s.id)}
       disabled={voted}
       aria-label={voted ? `You voted for ${title}` : `Vote for ${title}`}
-      className="w-full text-left flex items-center gap-3 lg:gap-[14px] rounded-2xl lg:rounded-[18px] border-2 border-cream px-3.5 py-3 lg:px-[18px] lg:py-[14px] bg-transparent"
+      className="w-full lg:min-h-[96px] text-left flex items-center gap-3 lg:gap-2.5 rounded-2xl lg:rounded-[18px] border-2 border-ink px-3.5 py-3 lg:px-3 lg:py-3 bg-transparent"
     >
-      <span className="w-10 h-10 lg:w-11 lg:h-11 rounded-full border-2 border-cream flex items-center justify-center flex-shrink-0">
+      <span className="w-10 h-10 rounded-full border-2 border-ink flex items-center justify-center flex-shrink-0">
         <HeartIcon voted={voted} />
       </span>
       <span className="min-w-0">
-        <span className="block font-display text-[17px] lg:text-[19px] leading-none">{title}</span>
-        {s.notes && <span className="block text-[10px] lg:text-[11px] opacity-85 mt-1">{s.notes}</span>}
+        <span className="block font-display text-[17px] lg:text-[16px] leading-none">{title}</span>
+        {s.notes && <span className="block text-[11px] font-medium mt-1">{s.notes}</span>}
       </span>
     </button>
   );
@@ -105,24 +105,20 @@ export default function SuggestBand({ suggestions }: { suggestions: MarketingSug
     <div className="bg-cream lg:bg-olive lg:border-t-2 lg:border-ink px-[14px] py-[14px] lg:px-0 lg:py-0">
       <div
         id="suggest"
-        className="bg-olive text-cream rounded-[24px] lg:rounded-none border-2 border-ink lg:border-0 px-[18px] py-[22px] lg:p-[60px_44px]"
+        className="bg-olive text-ink rounded-[24px] lg:rounded-none border-2 border-ink lg:border-0 px-[18px] py-[22px] lg:p-[36px_44px]"
       >
-      <div className="lg:grid lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)] lg:gap-[52px] lg:items-center">
-        {/* Left — the pitch */}
-        <div className="flex flex-col gap-3">
+      {/* Desktop: the pitch in one row, then the four ideas side by side (Kimberley, 23 Dec 2026). */}
+      <div>
+        <div className="lg:flex lg:items-start lg:justify-between lg:gap-10">
+        <div className="flex flex-col gap-3 lg:gap-2.5">
           <div className="font-mono text-[9px] lg:text-[11px] font-extrabold tracking-[0.15em]">SUGGEST A STRETCHY</div>
-          <h2 className="font-display text-[28px] lg:text-[50px] leading-[1] lg:leading-[.94] m-0 lg:max-w-[14ch]">
+          <h2 className="font-display text-[28px] lg:text-[38px] leading-[1] lg:leading-[.94] m-0">
             Tell us where you want one.
           </h2>
-          <p className="m-0 text-[13px] lg:text-[15px] leading-[1.55]">
-            <span className="lg:hidden">A session, a movement, a location, a social stretch. Outside of Auckland too.</span>
-            <span className="hidden lg:inline">
-              Suggest a session, a type of movement, a location, a social stretch. We&rsquo;ll see what we can do. Outside of Auckland too!
-            </span>
-          </p>
+        </div>
           <a
             href="/suggest"
-            className="hidden lg:inline-flex items-center justify-center bg-ink text-cream border-2 border-ink rounded-pill h-14 w-fit px-8 mt-1.5 text-sm font-bold"
+            className="hidden lg:inline-flex items-center justify-center bg-ink text-cream border-2 border-ink rounded-pill h-12 flex-shrink-0 px-8 text-sm font-bold whitespace-nowrap"
           >
             Suggest your own
           </a>
@@ -130,26 +126,26 @@ export default function SuggestBand({ suggestions }: { suggestions: MarketingSug
 
         <div className="lg:hidden h-[2px] bg-ink my-4" />
 
-        {/* Right — the board */}
-        <div>
-          <div className="hidden lg:block font-mono text-[11px] font-extrabold tracking-[0.13em] mb-[14px]">
+        {/* The board */}
+        <div className="lg:mt-6">
+          <div className="hidden lg:block font-mono text-[11px] font-extrabold tracking-[0.13em] mb-3">
             WHAT PEOPLE ARE ASKING FOR
           </div>
           {board.length > 0 && (
-            <div className="grid grid-cols-1 gap-[9px] items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-[9px] lg:gap-4 items-start">
               {board.map((s) => (
                 <div key={s.id} className="flex flex-col gap-2">
                   <SuggestionRow s={s} voted={voted.has(s.id)} onVote={handleVote} />
                   {askEmailFor === s.id && (
-                    <div className="px-1 pb-1">
-                      <MeTooContact suggestionId={s.id} olive />
+                    <div className="px-1 pb-1 [&_p]:opacity-100">
+                      <MeTooContact suggestionId={s.id} olive={false} />
                     </div>
                   )}
                 </div>
               ))}
             </div>
           )}
-          {errorId && <p className="text-xs mt-2 opacity-80">Couldn&rsquo;t save that — try again.</p>}
+          {errorId && <p className="text-xs font-semibold mt-2">Couldn&rsquo;t save that — try again.</p>}
         </div>
       </div>
 

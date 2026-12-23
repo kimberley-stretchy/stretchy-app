@@ -13,7 +13,7 @@ const CHARITY_URL = "https://cancersupport.org.nz/";
 
 export default function StretchyFundBand({ total }: { total: number }) {
   return (
-    <div className="bg-yellow border-t-2 border-ink text-ink px-[18px] py-[26px] lg:p-[60px_44px]">
+    <div className="bg-red border-t-2 border-ink text-ink px-[18px] py-[26px] lg:p-[60px_44px]">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-[56px]">
         {/* Left: headline, then the logo + tally box under it */}
         <div className="flex flex-col gap-3.5 lg:gap-[18px]">
@@ -25,7 +25,7 @@ export default function StretchyFundBand({ total }: { total: number }) {
               </h2>
             }
           >
-          {/* Logo + tally, all black straight on the yellow — as wide as the headline */}
+          {/* Logo + tally, all black straight on the red — as wide as the headline */}
           <div className="w-full border-2 border-ink rounded-[20px] p-5 lg:p-7 text-ink mt-2 lg:mt-4">
             <div className="flex items-center gap-4 lg:gap-6 mb-4">
               <a href={CHARITY_URL} target="_blank" rel="noopener noreferrer" aria-label="Cancer Support New Zealand" className="block flex-1 min-w-0 max-w-[230px]">
@@ -46,17 +46,17 @@ export default function StretchyFundBand({ total }: { total: number }) {
 
         {/* Right: the copy */}
         <div className="flex flex-col gap-3.5 lg:gap-[18px] lg:pt-[34px]">
-          <p className="m-0 text-sm lg:text-[15px] leading-[1.55]">
+          <p className="m-0 text-sm lg:text-[15px] font-medium leading-[1.55]">
             <a href={CHARITY_URL} target="_blank" rel="noopener noreferrer" className="font-bold underline">Cancer Support New Zealand</a> is a charity that helps people feel better while living with cancer. They offer free
             wellbeing classes, online and in communities around Aotearoa, for anyone affected by cancer.
           </p>
-          <p className="m-0 text-sm lg:text-[15px] leading-[1.55]">
+          <p className="m-0 text-sm lg:text-[15px] font-medium leading-[1.55]">
             Whether they&rsquo;ve just been diagnosed, are going through treatment, are adjusting to life afterwards, or are
             caring for someone they love. Their sessions cover the things that often get overlooked: managing fatigue and side
             effects, coping with changes to skin and hair, easing stress, and rebuilding confidence. Many people also find
             something just as valuable: a room, real or online, full of people who understand.
           </p>
-          <p className="m-0 text-sm lg:text-[15px] leading-[1.55]">
+          <p className="m-0 text-sm lg:text-[15px] font-medium leading-[1.55]">
             Nobody should have to face cancer alone, and $10 from each session helps them keep that support free for whoever
             needs it. Many members of the Stretchy community also donate their yoga, meditation and wellbeing professional
             expertise to the Cancer Support NZ programme. Thank you to them for all they do too ❤️

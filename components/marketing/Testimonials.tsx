@@ -45,7 +45,7 @@ function Arrow({ dir, onClick, disabled }: { dir: "prev" | "next"; onClick: () =
       onClick={onClick}
       disabled={disabled}
       aria-label={dir === "prev" ? "Previous" : "Next"}
-      className="inline-flex items-center justify-center w-11 h-11 rounded-full border-2 border-ink text-ink text-lg font-bold disabled:opacity-30"
+      className="inline-flex items-center justify-center w-11 h-11 rounded-full border-2 border-ink text-ink text-lg font-bold disabled:opacity-40"
     >
       {dir === "prev" ? "←" : "→"}
     </button>
@@ -74,7 +74,7 @@ export default function Testimonials() {
   return (
     <section
       aria-label="What Stretchy-goers say"
-      className="bg-orange text-ink border-t-2 border-ink px-[18px] py-[30px] lg:p-[60px_44px] flex flex-col gap-5 lg:gap-8"
+      className="bg-purple text-ink border-t-2 border-ink px-[18px] py-[30px] lg:p-[60px_44px] flex flex-col gap-5 lg:gap-8"
     >
       <div className="font-mono text-[9px] lg:text-[11px] font-extrabold tracking-[0.14em] lg:tracking-[0.16em] text-center">
         STRETCHY-GOERS SAY
@@ -94,7 +94,7 @@ export default function Testimonials() {
             <blockquote className="m-0 font-display text-[22px] leading-[1.02] lg:text-[38px] lg:leading-[1] max-w-[1000px]">
               &ldquo;{q.quote}&rdquo;
             </blockquote>
-            <figcaption className="text-[13px] lg:text-[17px] leading-snug opacity-90 max-w-[760px]">{q.who}</figcaption>
+            <figcaption className="text-[13px] lg:text-[17px] font-semibold leading-snug max-w-[760px]">{q.who}</figcaption>
           </figure>
         ))}
       </div>
