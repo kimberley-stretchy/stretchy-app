@@ -49,16 +49,17 @@ export default function Hero({ popups = false }: { popups?: boolean }) {
                 {l.label}
               </a>
             ))}
-            {/* Summer pop-ups (lib/popup.ts), in their green: only while there's one to book. */}
-            {popups && (
+            {/* Kinship, Takapuna and all summer pop-ups (lib/popup.ts), only while there's one to book. Takapuna in the pop-up green, all pop-ups in red (Kimberley, 24 Dec 2026). */}
+            {popups && ["Takapuna AM", "See summer pop-ups"].map((label) => (
               <a
+                key={label}
                 href="/sessions?show=popups"
-                className="col-span-2 inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap"
-                style={{ backgroundColor: "#716F39", color: "#FFFFFF" }}
+                className="inline-flex items-center justify-center h-12 lg:h-11 lg:px-[22px] border-2 border-cream rounded-pill text-[13px] lg:text-sm font-bold whitespace-nowrap"
+                style={{ backgroundColor: label === "Takapuna AM" ? "#716F39" : "#C6362E", color: "#FFFFFF" }}
               >
-                See summer pop-ups
+                {label}
               </a>
-            )}
+            ))}
           </div>
         </div>
       </div>
