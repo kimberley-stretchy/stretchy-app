@@ -52,7 +52,7 @@ export default function NewsletterSignup() {
         </button>
       </div>
       {status === "error" && (
-        <p className="text-xs font-semibold text-red">Something went wrong — try again, or email kimberley@stretchyyoga.co.nz.</p>
+        <p className="text-xs font-semibold text-ink">Something went wrong — try again, or email kimberley@stretchyyoga.co.nz.</p>
       )}
     </form>
   );

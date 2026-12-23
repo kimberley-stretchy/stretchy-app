@@ -13,7 +13,7 @@ const CHARITY_URL = "https://cancersupport.org.nz/";
 
 export default function StretchyFundBand({ total }: { total: number }) {
   return (
-    <div className="bg-yellow border-t-2 border-ink text-ink px-[18px] py-[26px] lg:p-[60px_44px]">
+    <div className="bg-red border-t-2 border-ink text-cream px-[18px] py-[26px] lg:p-[60px_44px]">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-[56px]">
         {/* Left: headline, then the logo + tally box under it */}
         <div className="flex flex-col gap-3.5 lg:gap-[18px]">
@@ -25,19 +25,19 @@ export default function StretchyFundBand({ total }: { total: number }) {
               </h2>
             }
           >
-          {/* Logo + tally, all black straight on the yellow — as wide as the headline */}
-          <div className="w-full border-2 border-ink rounded-[20px] p-5 lg:p-7 text-ink mt-2 lg:mt-4">
+          {/* Logo + tally, all cream straight on the red — as wide as the headline */}
+          <div className="w-full border-2 border-cream rounded-[20px] p-5 lg:p-7 text-cream mt-2 lg:mt-4">
             <div className="flex items-center gap-4 lg:gap-6 mb-4">
               <a href={CHARITY_URL} target="_blank" rel="noopener noreferrer" aria-label="Cancer Support New Zealand" className="block flex-1 min-w-0 max-w-[230px]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/partners/cancer-support-nz-black.png" alt="Cancer Support New Zealand" width={1000} height={398} className="block h-auto w-full" />
+                <img src="/partners/cancer-support-nz-black.png" alt="Cancer Support New Zealand" width={1000} height={398} className="block h-auto w-full brightness-0 invert" />
               </a>
-              <div className="shrink-0 pl-4 lg:pl-6 border-l-2 border-ink">
+              <div className="shrink-0 pl-4 lg:pl-6 border-l-2 border-cream">
                 <p className="font-mono text-[10px] font-extrabold tracking-[0.1em] mb-2 m-0">RAISED SO FAR</p>
                 <p className="font-mono text-[40px] lg:text-[52px] font-black leading-none m-0">{formatWholeDollars(total)}</p>
               </div>
             </div>
-            <p className="text-sm font-semibold m-0 pt-3 border-t-2 border-ink">
+            <p className="text-sm font-semibold m-0 pt-3 border-t-2 border-cream">
               To be donated to Cancer Support NZ at the end of the Summer Season 2027.
             </p>
           </div>
