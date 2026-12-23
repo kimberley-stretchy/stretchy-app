@@ -158,6 +158,9 @@ function SessionCard({ s }: { s: DBSession }) {
 }
 
 export default function SessionsClient({ sessions, popupsOnly = false }: { sessions: DBSession[]; popupsOnly?: boolean }) {
+  // "How it works" explains people-powered pricing, so it's hidden when everything
+  // listed has one set price (Kinship). Any people-powered session brings it back.
+  const setPriceOnly = sessions.length > 0 && sessions.every((s) => !!popupOf(s));
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -183,7 +186,7 @@ export default function SessionsClient({ sessions, popupsOnly = false }: { sessi
             ? "No sessions yet — check back soon."
             : `${sessions.length} session${sessions.length !== 1 ? "s" : ""} coming up.`}
         </p>
-        {!popupsOnly && <p className="text-sm mt-1.5">
+        {!setPriceOnly && <p className="text-sm mt-1.5">
           <NewTabLink href={HOW_IT_WORKS_HREF} className="text-ink font-semibold underline underline-offset-2">How it works</NewTabLink>
         </p>}
       </section>
@@ -200,8 +203,7 @@ export default function SessionsClient({ sessions, popupsOnly = false }: { sessi
         )}
       </section>
 
-      {/* Pop-ups have one set price, so the usual "How it works" doesn't apply. */}
-      {!popupsOnly && <div className="px-4 pb-4 max-w-lg mx-auto"><HowToStretchy /></div>}
+      {!setPriceOnly && <div className="px-4 pb-4 max-w-lg mx-auto"><HowToStretchy /></div>}
 
       <div className="px-4 pb-12 max-w-lg mx-auto">
         <div className="card text-center py-6">
