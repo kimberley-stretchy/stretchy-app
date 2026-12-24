@@ -15,13 +15,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { page as basePage, h1, hey, msg, label, APP_URL, SCHEMES, type Scheme, type AttendeeEmailType, type AttendeeEmailPayload, type EmailFooter } from "@/lib/stretchy-email";
-import { sessionTimes, subjectDate } from "@/lib/sessionTimes";
+import { sessionTimes, subjectDate, formatDay, formatTime } from "@/lib/sessionTimes";
+import { relativeDay } from "@/lib/relativeDay";
 import { calculatePrice, maxPriceToPromise, priceRightNow, priceHasDropped } from "@/lib/pricing";
-import { venueLine, meetLine } from "@/lib/sessionDisplay";
+import { venueLine, meetLine, suburbOf } from "@/lib/sessionDisplay";
 import { generalShareMessage } from "@/lib/shareMessage";
 import { SHOUT_LIVE, shoutPath, claimPath, againPath } from "@/lib/shoutWords";
 import { sessionShareMessage } from "@/lib/shareMessage";
-import { popupOf, popupPrice, popupPriceWith, freeCancelHours, POPUP_WEATHER, popupNamesLine } from "@/lib/popup";
+import { popupOf, popupPrice, popupPriceWith, freeCancelHours, POPUP_WEATHER, popupNamesLine, longDay } from "@/lib/popup";
 import { alwaysOn, AO_FREE, AO_ROOM, AO_ROOM_NOW } from "@/lib/alwaysOn";
 import { placeCount, yourPlaces, youOrCrew, bringNote, moreToGoAhead, inAndRoom, untilPriceDrops } from "@/lib/places";
 
@@ -68,9 +69,21 @@ function footerFor(type: AttendeeEmailType, p: AttendeeEmailPayload): EmailFoote
     case "buddy_intro":
     case "buddy_solo":
       return { type, reason: "you switched on Buddy Me Up for this session.", data: "We delete your buddy match a week after the session. We never sell or share your details." };
+    case "waitlist_joined":
+    case "waitlist_place_open":
+      return {
+        type,
+        reason: "you joined the waitlist for this session.",
+        data: "We only use your email to let you know about this session.",
+        settings: { href: leaveUrl(p), text: "Leave the waitlist" },
+      };
+    case "weather_moved":
+      return { type, reason: p.shoutTo ? "you shouted someone a place at Stretchy." : HELD };
     default: return { type, reason: HELD };
   }
 }
+
+const leaveUrl = (p: AttendeeEmailPayload) => `${APP_URL}/waitlist/leave/${p.leaveToken ?? ""}`;
 
 // ── Everything a template needs, worked out once from the payload ────────────
 function context(p: AttendeeEmailPayload) {
@@ -962,6 +975,100 @@ function popupCharged(p: AttendeeEmailPayload, c: Ctx) {
   return { subject: `See you shortly — ${p.sessionTitle}`, html };
 }
 
+// ── Pop-ups: the weather call and the waitlist ───────────────────────────────
+// Wording agreed with Kimberley ("Kinship pop-ups - comms plan and copy").
+
+const capital = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
+/** "Kinship" · "on the lawn at Kinship, Takapuna" */
+function popupPlace(p: AttendeeEmailPayload, c: Ctx) {
+  const short = c.pop?.venueShort || p.venue || p.sessionTitle;
+  const suburb = suburbOf({ location_address: p.locationAddress, title: p.sessionTitle });
+  const where = `${/\blawn\b/i.test(c.pop?.intro ?? "") ? "on the lawn" : "outside"} at ${short}${suburb && !short.includes(suburb) ? `, ${suburb}` : ""}`;
+  return { short, where };
+}
+
+function weatherOn(p: AttendeeEmailPayload, c: Ctx) {
+  const { short, where } = popupPlace(p, c);
+  const day = p.startsAt ? relativeDay(p.startsAt) : "tomorrow";
+  const html = page("olive", (sc) => `
+    ${h1(sc, `We’re on for ${day}. ☀️`)}
+    ${intro(sc, p, [`The weather’s looking good, so we’re on. <strong>${c.t?.startTime ?? ""} ${esc(where)}.</strong> BYO mat (a towel underneath helps) and we’ll see you there.`])}
+    ${dayBox(sc, p, c, { row: popupPriceRow(p, c) })}
+    ${whiteButton(sc, c.manageUrl, "Manage my booking")}
+    ${links(sc, c)}
+  `);
+  return { subject: `We’re on for ${day} at ${short} ☀️`, html };
+}
+
+function weatherOff(p: AttendeeEmailPayload, c: Ctx) {
+  const { short } = popupPlace(p, c);
+  const day = p.startsAt ? relativeDay(p.startsAt) : "tomorrow";
+  const which = day === "today" || day === "tomorrow" ? `${day}’s session` : `our session on ${day}`;
+  const html = page("cream", (sc) => `
+    ${h1(sc, "Called off. 💛")}
+    ${hey(sc, esc(p.name))}
+    ${msg(sc, `The weather’s not playing nice, so we’ve called off ${which}. <strong>This one’s on us, so you won’t be charged.</strong> We’ll let you know as soon as we have a new date.`)}
+    ${signOff(sc, "See you soon")}
+    ${filledButton(sc, `${APP_URL}/sessions`, "See what’s on")}
+    ${links(sc, c)}
+  `, { highlight: false });
+  return { subject: `${capital(day)} at ${short} is called off`, html };
+}
+
+function weatherMoved(p: AttendeeEmailPayload, c: Ctx) {
+  const { short } = popupPlace(p, c);
+  const day = p.movedFrom ? relativeDay(p.movedFrom) : "tomorrow";
+  const to = p.startsAt ? longDay(p.startsAt) : "a new date";
+  // A shouted place that's still unclaimed: its giver looks after it.
+  const giver = !!p.shoutTo;
+  const saved = giver ? `${esc(p.shoutTo!)}’s place is` : c.n > 1 ? `Your ${c.n} places are` : "Your place is";
+  const manage = giver && p.sessionId ? `${APP_URL}${shoutPath(p.sessionId)}` : c.manageUrl;
+  const html = page("cream", (sc) => `
+    ${h1(sc, `New date: ${to}. 🗓`)}
+    ${intro(sc, p, [`The weather’s not playing nice, so we’re moving to <strong>${to}, ${c.t?.startTime ?? ""}</strong>. ${saved} saved for the new date. If that doesn’t work, you can cancel for free.`])}
+    ${dayBox(sc, p, c, giver ? undefined : { row: popupPriceRow(p, c) })}
+    ${whiteButton(sc, manage, giver ? "Manage my shout" : c.n > 1 ? "Cancel my places" : "Cancel my place")}
+    ${giver || p.isComp ? "" : greyRows(sc, popupRows(c, true))}
+    ${links(sc, c)}
+  `);
+  return { subject: `${capital(day)} at ${short} is moving to ${to}`, html };
+}
+
+const leaveLine = (sc: Scheme, p: AttendeeEmailPayload, before: string) =>
+  msg(sc, `${before}<a href="${leaveUrl(p)}" style="color:${sc.text};font-weight:700;">Leave the waitlist</a>.`);
+
+function waitlistJoined(p: AttendeeEmailPayload, c: Ctx) {
+  const { short } = popupPlace(p, c);
+  const html = page("olive", (sc) => `
+    ${h1(sc, "You’re on the waitlist. 🤞")}
+    ${hey(sc, esc(p.name))}
+    ${msg(sc, `${esc(short)} on ${p.startsAt ? longDay(p.startsAt) : "the day"} is full, but you’re on the waitlist. If someone cancels, we’ll email you straight away. <strong>The first person to hold the place gets it</strong>, so keep an eye on your inbox.`)}
+    ${leaveLine(sc, p, "No card needed until you hold a place. You can leave the waitlist any time: ")}
+    ${msg(sc, "We only use your email to let you know about this session.")}
+    ${signOff(sc, "See you there (fingers crossed)")}
+    ${links(sc, c)}
+  `);
+  return { subject: `You’re on the waitlist: ${short}, ${p.startsAt ? formatDay(p.startsAt) : ""}`, html };
+}
+
+function waitlistPlaceOpen(p: AttendeeEmailPayload, c: Ctx) {
+  const { short } = popupPlace(p, c);
+  const teacher = (p.teacherName ?? "").trim().split(/\s+/)[0];
+  const free = popupCanCancel(p, c);
+  const html = page("orange", (sc) => `
+    ${h1(sc, "A place just opened up. 👀")}
+    ${hey(sc, esc(p.name))}
+    ${msg(sc, `Good news: a place has opened up for ${esc((p.teacherStyle ?? "yoga").toLowerCase())} at ${esc(short)} on <strong>${p.startsAt ? `${longDay(p.startsAt)}, ${formatTime(p.startsAt)}` : ""}</strong>${teacher ? `, with ${esc(teacher)}` : ""}.`)}
+    ${msg(sc, "It’s first in, first served, so if you want it, grab it now.")}
+    ${filledButton(sc, `${c.sessionUrl}?waitlist=1`, "Hold my place")}
+    ${msg(sc, `${c.pop ? esc(popupPriceWith(c.pop)) : ""}. ${free ? `Free to cancel up to ${c.cancelHrs} hours before.` : "It’s close to the day, so no free cancelling on this one."}`)}
+    ${signOff(sc)}
+    ${leaveLine(sc, p, "Not keen any more? ")}
+    ${links(sc, c)}
+  `);
+  return { subject: `A place just opened up at ${short}, ${p.startsAt ? formatDay(p.startsAt) : ""}`, html };
+}
+
 export function renderAttendeeEmail(type: AttendeeEmailType, p: AttendeeEmailPayload): { subject: string; html: string } {
   currentFooter = footerFor(type, p);
   try {
@@ -997,5 +1104,10 @@ function renderBody(type: AttendeeEmailType, p: AttendeeEmailPayload): { subject
     case "shout_refunded": return shoutRefunded(p);
     case "buddy_intro": return buddyIntro(p, c);
     case "buddy_solo": return buddySolo(p, c);
+    case "weather_on": return weatherOn(p, c);
+    case "weather_off": return weatherOff(p, c);
+    case "weather_moved": return weatherMoved(p, c);
+    case "waitlist_joined": return waitlistJoined(p, c);
+    case "waitlist_place_open": return waitlistPlaceOpen(p, c);
   }
 }

@@ -92,7 +92,9 @@ export async function confirmCards(
               quantity: String(quantity),
               ...(h.stripe_pi_id ? { replaces_pi: h.stripe_pi_id } : {}),
             },
-            idempotencyKey: `confirm-auth-${h.id}-${unitCents * quantity}`,
+            // The date is part of the key: a session moved for the weather gets a fresh
+            // authorisation for its new date, not Stripe's memory of the old one.
+            idempotencyKey: `confirm-auth-${h.id}-${unitCents * quantity}-${new Date(session.starts_at).getTime()}`,
           })
         : { ok: false, code: "no_saved_card", message: "No Stripe customer on file." };
 

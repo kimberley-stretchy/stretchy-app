@@ -5,7 +5,8 @@ import { buildSessionEmailExtras } from "@/lib/sessionEmailContext";
 import { sendPushToUser } from "@/lib/push-server";
 import { REPLY_TO, page, box, label, button, h1, hey, msg, row } from "@/lib/stretchy-email";
 import { logEmail } from "@/lib/emailLog";
-import { subjectDate } from "@/lib/sessionTimes";
+import { subjectDate, formatDay, formatTime } from "@/lib/sessionTimes";
+import { relativeDay } from "@/lib/relativeDay";
 
 const HQ_FROM = "Stretchy HQ <hello@stretchyyoga.co.nz>";
 const HQ_EMAIL = "kimberley@stretchyyoga.co.nz";
@@ -184,5 +185,61 @@ export async function notifyHostCancelled({
     }
   } catch (e) {
     console.error("notifyHostCancelled error:", e);
+  }
+}
+
+// The weather call for an outdoor pop-up (lib/weatherCall.ts): on, called off,
+// or moved. A moved one carries the same calendar entry, so it updates the
+// date in their calendar rather than adding a second.
+export async function notifyHostWeather({ hostId, role, call, id, oldStartsAt }: {
+  hostId: string;
+  role: "teacher" | "gem";
+  call: "on" | "off" | "moved";
+  id: string;
+  /** When it was on. For "moved" the session itself now has the new date. */
+  oldStartsAt: string;
+}) {
+  try {
+    const admin = getAdmin();
+    const [{ data: host }, { data: s }] = await Promise.all([
+      admin.from("hosts").select("name, email, auth_user_id").eq("id", hostId).single(),
+      admin.from("sessions").select("id, title, starts_at, ends_at, location_name, location_address, description, getting_there, what_to_bring, social_stretch_venue, social_stretch_note, host_id, gem_host_id, movement_type, duration_mins, venue_instagram, social_venue_instagram").eq("id", id).single(),
+    ]);
+    // HQ gets its own summary (Kimberley is often the GEM).
+    if (!host || !s || host.email === HQ_EMAIL) return;
+    const day = relativeDay(oldStartsAt);
+    const Day = day.charAt(0).toUpperCase() + day.slice(1);
+    const newDate = `${formatDay(s.starts_at)}, ${formatTime(s.starts_at)}`;
+    const subject = call === "on" ? `We're on for ${day}: ${s.title}` : call === "off" ? `${Day} is called off: ${s.title}` : `${Day} is moving to ${formatDay(s.starts_at)}: ${s.title}`;
+
+    if (host.email && process.env.RESEND_API_KEY) {
+      const extras = await buildSessionEmailExtras(admin, s);
+      const ev = sessionCalendarEvent(s, { teacherName: extras.teacherName, gemName: extras.gemName, uidSuffix: role });
+      const html = page(call === "on" ? "olive" : "cream", (sc) => `
+        ${label(sc, "Stretchy HQ · Weather call")}
+        ${h1(sc, call === "on" ? `We're on for ${day}. ☀️` : call === "off" ? "Called off. 💛" : `New date: ${formatDay(s.starts_at)}. 🗓`)}
+        ${hey(sc, host.name?.split(" ")[0] ?? "there")}
+        ${msg(sc, call === "on"
+          ? "The weather's looking good, so we're on. See you there."
+          : call === "off"
+          ? `The weather's not playing nice, so we've called off ${day === "today" || day === "tomorrow" ? `${day}'s session` : `the session on ${day}`}. Everyone booked has been told. Nothing you need to do, just take it out of your calendar.`
+          : `The weather's not playing nice, so we're moving to <strong>${newDate}</strong>. Everyone booked has been told. <strong>Can't make the new date? Reply and let us know.</strong>`)}
+        ${box(sc, `${row(sc, `<strong>${s.title}</strong>`)}${row(sc, `🗓 ${call === "moved" ? newDate : `${formatDay(oldStartsAt)}, ${formatTime(oldStartsAt)}`}`)}${row(sc, `📍 ${s.location_name}`)}`)}
+        ${call === "moved" ? button(sc, googleCalendarUrl(ev), "Add the new date to Google Calendar →") + msg(sc, "Using Apple Calendar or Outlook? Open the attached file instead.") : ""}
+        ${msg(sc, "Cheers,<br>Stretchy")}
+      `, { highlight: false });
+      const r = await new Resend(process.env.RESEND_API_KEY).emails
+        .send({
+          from: HQ_FROM, to: host.email, bcc: HQ_EMAIL, reply_to: REPLY_TO, subject, html,
+          ...(call === "moved" ? { attachments: [{ filename: "stretchy-session.ics", content: Buffer.from(buildIcsContent(ev)).toString("base64") }] } : {}),
+        })
+        .catch((e) => ({ data: null, error: e }));
+      await logEmail({ sessionId: id, recipient: host.email, emailType: `host_weather_${call}`, subject, resendId: r.data?.id ?? null, status: r.error ? "error" : "sent", error: r.error ? String((r.error as { message?: string }).message ?? r.error) : null });
+    }
+    if (host.auth_user_id) {
+      await sendPushToUser(host.auth_user_id, { title: subject, body: call === "moved" ? `New date: ${newDate}` : `${s.title} at ${s.location_name}`, url: "/host/home" }).catch(console.error);
+    }
+  } catch (e) {
+    console.error("notifyHostWeather error:", e);
   }
 }

@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import { phase, goNoGo, finalCharge, formatDayTime } from "@/lib/sessionTimes";
 import { sendAttendeeEmail, type AttendeeEmailType, type AttendeeEmailPayload } from "@/lib/stretchy-email";
 import { buildSessionEmailExtras } from "@/lib/sessionEmailContext";
+import { syncWaitlist } from "@/lib/waitlist";
 import { SESSION_COLS, giverOf, money, firstNameOnly, type ShoutRow } from "@/lib/shout";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -164,6 +165,7 @@ export async function giverCancelShout(admin: SupabaseClient, stripe: Stripe, sh
     return { error: "We couldn’t refund that just now. Please try again, or email hello@stretchyyoga.co.nz.", status: 502 } as const;
   }
   if (s.hold_id) await admin.from("holds").update({ state: "released" }).eq("id", s.hold_id).eq("state", "active");
+  await syncWaitlist(admin, s.session_id); // a place has opened up
 
   await emailGiver(admin, s, session, "shout_refunded", { shoutRefund: money(s.amount_cents), shoutWhy: "giver" }).catch(console.error);
   // A mate who'd already claimed it is told kindly. An unclaimed link just stops working.
@@ -215,6 +217,7 @@ async function releaseForMate(admin: SupabaseClient, stripe: Stripe, s: ShoutRow
       return { error: "Something went wrong. Please try again.", status: 502 } as const;
     }
     if (s.hold_id) await admin.from("holds").update({ state: "released" }).eq("id", s.hold_id).eq("state", "active");
+  await syncWaitlist(admin, s.session_id); // a place has opened up
     await emailGiver(admin, s, session, "shout_released", { shoutTo: name, shoutRefund: money(s.amount_cents) }).catch(console.error);
     return { ok: true, refunded: true } as const;
   }

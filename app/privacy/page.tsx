@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           <h1 className="font-display font-bold text-ink mb-1" style={{ fontSize: "36px", letterSpacing: "-0.03em" }}>
             Privacy policy
           </h1>
-          <p className="font-mono text-xs text-muted uppercase tracking-widest">NZ Privacy Act 2020 · Last updated November 2026</p>
+          <p className="font-mono text-xs text-muted uppercase tracking-widest">NZ Privacy Act 2020 · Last updated December 2026</p>
         </div>
 
         <div className="bg-white rounded-card border-2 border-ink p-5 space-y-4 text-sm text-ink leading-relaxed">
@@ -33,6 +33,7 @@ export default function PrivacyPage() {
               <li>If you open a mate&rsquo;s invite link: which link it was, so we can count it if you book</li>
               <li>If you <a href="#shout" className="font-bold text-ink underline">shout a mate</a> a place: their first name, their email (only if you ask us to email them), and any note you add</li>
               <li>If you claim a place someone has gifted or shouted you: the name and email you give us, and which session it&rsquo;s for</li>
+              <li>If you join the waitlist for a full session: that you&rsquo;re waiting, and which session it&rsquo;s for. We only use it to email you about that session, and delete it when you get a place, leave the waitlist, or the session has been</li>
               <li>If you tap 👍 or 👎 on one of our emails: which email it was and your answer, with no name or email attached</li>
               <li>Usage data (which sessions you view, when you log in)</li>
               <li>If you teach or GEM for us: your qualifications, First Aid training status, availability, and banking details for payouts</li>

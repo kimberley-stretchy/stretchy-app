@@ -4,7 +4,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildIcsContent, googleCalendarUrl, type CalendarEvent } from "@/lib/calendar";
 import { REPLY_TO, HQ_EMAIL, page, box, label, button, h1, msg, row } from "@/lib/stretchy-email";
 import { logEmail } from "@/lib/emailLog";
-import { formatDay, formatTime } from "@/lib/sessionTimes";
+import { formatDay, formatTime, finalCharge } from "@/lib/sessionTimes";
+import { relativeDay } from "@/lib/relativeDay";
 import { popupOf } from "@/lib/popup";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -240,6 +241,157 @@ export async function notifyVenues(admin: SupabaseClient, sessionId: string, kin
   } catch (e) {
     console.error("notifyVenues error:", e);
   }
+}
+
+// ── Outdoor pop-ups: the weather call, and the first names on the morning ─────
+
+/** "It's on" / "called off" / "moved" for the venue (lib/weatherCall.ts). */
+export function renderVenueWeather(s: SessionRow, call: "on" | "off" | "moved", oldStartsAt: string, held: number) {
+  const p = venuePart(s, "venue");
+  const pop = popupOf(s);
+  const day = relativeDay(oldStartsAt);
+  const Day = day.charAt(0).toUpperCase() + day.slice(1);
+  const place = pop?.venueShort || p.place;
+  const newDay = formatDay(s.starts_at);
+  const subject = call === "on" ? `We’re on for ${day}: Stretchy at ${place}` : call === "off" ? `${Day} is called off: Stretchy at ${place}` : `${Day} is moving to ${newDay}: Stretchy at ${place}`;
+  const html = page(call === "on" ? "olive" : "cream", (sc) => `
+    ${label(sc, "Stretchy HQ · Weather call")}
+    ${h1(sc, call === "on" ? `We’re on for ${day}. ☀️` : call === "off" ? "Called off. 💛" : `New date: ${newDay}. 🗓`)}
+    ${msg(sc, "Kia ora,")}
+    ${msg(sc, call === "on"
+      ? `The weather’s looking good, so we’re on for ${day}. <strong>${held} booked so far</strong>, ${s.max_attendees} at most.${pop?.venueShort ? " We’ll send you everyone’s first names once joining closes, 30 minutes before." : ""}`
+      : call === "off"
+      ? `The weather’s not playing nice, so we’ve called off ${day === "today" || day === "tomorrow" ? `${day}’s session` : `the session on ${day}`}. Please release the hold in your calendar. We’ll be in touch about a new date.`
+      : `The weather’s not playing nice, so we’d like to move to <strong>${p.when}</strong>. The new calendar hold is attached. If that doesn’t work for you, just reply and we’ll sort it.`)}
+    ${box(sc, `${row(sc, `<strong>${esc(s.title)}</strong>`)}${row(sc, `🗓 ${call === "moved" ? p.when : `${formatDay(oldStartsAt)}, ${formatTime(oldStartsAt)}`}`)}${row(sc, `📍 ${esc(p.event.location)}`)}`)}
+    ${call === "moved" ? button(sc, googleCalendarUrl(p.event), "Add the new date to Google Calendar →") : ""}
+    ${msg(sc, "Ngā mihi,<br>Kimberley and the Stretchy team")}
+  `, { highlight: false });
+  return { subject, html, part: p };
+}
+
+/** Email the venue about the weather call. True if it went. */
+export async function notifyVenueWeather(admin: SupabaseClient, sessionId: string, call: "on" | "off" | "moved", oldStartsAt: string, held: number): Promise<boolean> {
+  try {
+    const loaded = await load(admin, sessionId);
+    if (!loaded) return false;
+    const { s } = loaded;
+    const portal = await portalContacts(admin, s);
+    const to = contactFor(s, "venue", portal);
+    if (!to) return false;
+    const e = renderVenueWeather(s, call, oldStartsAt, held);
+    const r = await send({ to, subject: e.subject, html: e.html, sessionId, type: `venue_weather_${call}`, ...(call === "moved" ? { ics: { name: "stretchy-session.ics", content: buildIcsContent(e.part.event) } } : {}) });
+    // This email carried the new calendar hold, so the usual one isn't needed too.
+    if (!r.error && call === "moved") await admin.from("sessions").update({ [INVITED_COL.venue]: to }).eq("id", sessionId);
+    // A coffee spot somewhere else hears the usual way.
+    const social = s.social_stretch_venue ? contactFor(s, "social", portal) : null;
+    if (social && social !== to) {
+      if (call === "off") {
+        const u = renderVenueUpdate(s, "social", "cancelled", held);
+        await send({ to: social, subject: u.subject, html: u.html, sessionId, type: "venue_cancelled_social" });
+      } else if (call === "moved") {
+        await admin.from("sessions").update({ [INVITED_COL.social]: null }).eq("id", sessionId);
+        await sendVenueHolds(admin, sessionId);
+      }
+    }
+    return !r.error;
+  } catch (e) {
+    console.error("notifyVenueWeather error:", e);
+    return false;
+  }
+}
+
+/** First names only, A→Z: "Alex", "Sam + 2 mates". Shouted places nobody's claimed are just counted. */
+export function namesList(holds: { user_id: string | null; quantity: number | null }[], nameOf: Map<string, string | null>) {
+  const lines: string[] = [];
+  let unnamed = 0;
+  let places = 0;
+  for (const h of holds) {
+    const n = h.quantity ?? 1;
+    places += n;
+    const raw = (h.user_id && nameOf.get(h.user_id)) || "";
+    const first = raw.includes("@") ? "" : raw.trim().split(/\s+/)[0];
+    if (!first) unnamed += n;
+    else lines.push(n === 1 ? first : `${first} + ${n - 1} mate${n === 2 ? "" : "s"}`);
+  }
+  lines.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  if (unnamed) lines.push(`+ ${unnamed} more, name to come`);
+  return { places, lines };
+}
+
+export function renderNamesEmail(s: SessionRow, places: number, lines: string[]) {
+  const place = popupOf(s)?.venueShort || s.location_name;
+  const day = relativeDay(s.starts_at);
+  const subject = `Stretchy at ${place} ${day}: ${places} coffee${places === 1 ? "" : "s"}`;
+  const html = page("cream", (sc) => `
+    ${label(sc, "Stretchy HQ · Coffee tab")}
+    ${h1(sc, `${places} coffee${places === 1 ? "" : "s"} ${day}. ☕️`)}
+    ${msg(sc, /kinship/i.test(place) ? "Hi Macie," : "Kia ora,")}
+    ${msg(sc, `We’ve got <strong>${places} ${places === 1 ? "person" : "people"}</strong> ${day}. First names below so you know who’s on the coffee tab. Just for ${day}, so feel free to delete after.`)}
+    ${box(sc, lines.map((l) => row(sc, esc(l))).join(""))}
+    ${msg(sc, "Ngā mihi,<br>Kimberley and the Stretchy team")}
+  `, { highlight: false });
+  return { subject, html };
+}
+
+/** Send the venue today's first names. Used by HQ's button and the automatic send. */
+export async function sendNamesList(admin: SupabaseClient, sessionId: string, now: Date = new Date()): Promise<{ ok: true; places: number } | { error: string; status: number }> {
+  const loaded = await load(admin, sessionId);
+  if (!loaded) return { error: "Session not found", status: 404 };
+  const { s } = loaded;
+  if (!popupOf(s)?.venueShort) return { error: "The names list is only for pop-ups with a coffee tab.", status: 400 };
+  if (!("names_sent_at" in s)) return { error: "The names list needs one small database change first (lib/supabase/migrations/2026-12-24_popup_weather_names_waitlist.sql).", status: 500 };
+  if (s.is_draft || s.state === "cancelled") return { error: "This one isn't on, so there's no list to send.", status: 400 };
+  // Our promise to people is "on the morning", so not before the day itself.
+  if (relativeDay(s.starts_at, now) !== "today") return { error: "We tell people their name is shared on the morning, so this can be sent on the day.", status: 400 };
+  const to = contactFor(s, "venue", await portalContacts(admin, s));
+  if (!to) return { error: "There's no venue email on this session. Add one in Edit.", status: 400 };
+
+  // Held or already charged: both are coming.
+  const { data: holds } = await admin.from("holds").select("user_id, quantity").eq("session_id", sessionId).in("state", ["active", "charged"]);
+  const ids = (holds ?? []).map((h) => h.user_id).filter(Boolean);
+  const { data: people } = ids.length ? await admin.from("attendees").select("auth_user_id, name").in("auth_user_id", ids) : { data: [] };
+  const { places, lines } = namesList(holds ?? [], new Map((people ?? []).map((a) => [a.auth_user_id as string, a.name as string | null])));
+  if (places === 0) return { error: "Nobody's booked, so there's nothing to send.", status: 400 };
+
+  // Stamp first, only if nobody else just did, so two runs can't both send.
+  let q = admin.from("sessions").update({ names_sent_at: now.toISOString() }).eq("id", sessionId);
+  q = s.names_sent_at ? q.eq("names_sent_at", s.names_sent_at) : q.is("names_sent_at", null);
+  const { data: won, error } = await q.select("id");
+  if (error || !won?.length) return { error: "It's just been sent.", status: 409 };
+
+  const e = renderNamesEmail(s, places, lines);
+  const r = await send({ to, subject: e.subject, html: e.html, sessionId, type: "venue_names" });
+  if (r.error) {
+    await admin.from("sessions").update({ names_sent_at: s.names_sent_at ?? null }).eq("id", sessionId);
+    return { error: "The email didn't send. Please try again.", status: 502 };
+  }
+  return { ok: true, places };
+}
+
+/**
+ * Run by the session check: once joining has closed (30 minutes before), the
+ * venue gets the final list by itself. If HQ sent one earlier in the morning,
+ * this is the up-to-date version with anyone who joined since.
+ */
+export async function sendDueNamesLists(admin: SupabaseClient, now: Date = new Date()): Promise<number> {
+  const { data, error } = await admin
+    .from("sessions")
+    .select("id, starts_at, names_sent_at, popup")
+    .in("state", ["confirmed", "locked"])
+    .not("popup", "is", null)
+    .gt("starts_at", new Date(now.getTime() - 60 * 60_000).toISOString())
+    .lte("starts_at", new Date(now.getTime() + 30 * 60_000).toISOString());
+  if (error) return 0; // migration not run yet
+  let sent = 0;
+  for (const s of data ?? []) {
+    if (!popupOf(s)?.venueShort) continue;
+    if (s.names_sent_at && new Date(s.names_sent_at) >= finalCharge(s.starts_at)) continue;
+    const r = await sendNamesList(admin, s.id, now).catch((e) => ({ error: String(e), status: 500 }));
+    if ("ok" in r) sent++;
+    else console.error(`Names list for ${s.id}:`, r.error);
+  }
+  return sent;
 }
 
 /** How far ahead venues get their calendar hold, for sessions already in HQ. */

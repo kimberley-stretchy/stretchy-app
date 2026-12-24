@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { buildSessionEmailExtras } from "@/lib/sessionEmailContext";
+import { onWaitlist } from "@/lib/waitlist";
 
 // The whole pricing mechanic depends on holds counts being live — without this,
 // Next.js can statically cache this route's response per session id indefinitely
@@ -57,6 +58,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   let myHoldQuantity = 0;
   let myCardFailed = false; // their card couldn't be confirmed at 36 hrs out
   let imInterested = false;
+  let imWaiting = false;
   const token = request.headers.get("Authorization")?.replace("Bearer ", "");
   if (token) {
     const { data: { user } } = await admin.auth.getUser(token);
@@ -78,6 +80,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         .eq("user_id", user.id)
         .maybeSingle();
       imInterested = !!myInterest;
+      imWaiting = await onWaitlist(admin, id, user.id);
     }
   }
 
@@ -96,6 +99,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     my_hold_quantity: myHoldQuantity,
     my_card_failed: myCardFailed,
     im_interested: imInterested,
+    on_waitlist: imWaiting,
     bring_title: bring?.bring_title ?? null,
     bring_note: bring?.bring_note ?? null,
     popup: (pop as { popup?: unknown } | null)?.popup ?? null,
