@@ -138,7 +138,9 @@ function SessionCard({ s, index }: { s: MarketingSession; index: number }) {
 
       <div className="p-4 pb-[18px] lg:p-[24px_26px_26px] flex flex-col gap-[13px] lg:gap-4 flex-1">
         <div>
-          <div className="font-display text-[26px] lg:text-[34px] leading-[.98] lg:leading-[.95]">
+          {/* Desktop size grows with the card so the longest name (Johnny Mitchell
+              Hall, Ponsonby Community Centre | Evening) stays on two lines. */}
+          <div className="font-display text-[clamp(15px,4.3vw,22px)] lg:text-[clamp(19px,calc(1.85vw-4.6px),26px)] leading-[1] lg:leading-[.98]">
             {pop ? (s.title ?? s.location_name).toUpperCase() : <>{s.location_name.toUpperCase()} <span className="text-ink/30">|</span> {timeOfDay(s.starts_at)}</>}
           </div>
           <div className="font-mono text-[12.5px] lg:text-[14px] font-extrabold tracking-[0.09em] lg:tracking-[0.1em] text-ink/75 mt-1.5 lg:mt-2">
@@ -234,7 +236,7 @@ export default function WhatsOnNext({
         <div key={n.id} className={`flex flex-col justify-between gap-4 lg:gap-5 border-2 border-dashed border-ink/75 rounded-[18px] lg:rounded-[20px] p-[18px] ${notifySessions.length >= 4 ? "lg:p-[18px]" : "lg:p-[20px_24px]"} text-ink/75`}>
           <div>
             <div className="font-mono text-[9px] lg:text-[10px] font-extrabold tracking-[0.11em] lg:tracking-[0.12em]">ALSO COMING UP</div>
-            <div className={`font-display text-[22px] ${notifySessions.length >= 4 ? "lg:text-[19px]" : "lg:text-[23px]"} leading-none mt-1.5`}>
+            <div className={`font-display text-[clamp(15px,4.3vw,22px)] ${notifySessions.length >= 4 ? "lg:text-[19px]" : "lg:text-[23px]"} leading-none mt-1.5`}>
               {(n.title ?? `${n.location_name} | ${timeOfDay(n.starts_at)}`).toUpperCase()}
             </div>
             <div className="flex flex-wrap gap-1.5 mt-2.5">
