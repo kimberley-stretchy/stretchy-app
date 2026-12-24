@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { loadStripe } from "@stripe/stripe-js";
 import { requestPushPermission } from "@/lib/push";
 import { AO_PRICE_SHORT } from "@/lib/alwaysOn";
-import { popupPrice, type Popup } from "@/lib/popup";
+import { popupPrice, popupNamesLine, type Popup } from "@/lib/popup";
 import { NewTabLink, CANCELLATION_POLICY_HREF } from "@/components/PolicyLinks";
 import {
   Elements,
@@ -245,7 +245,8 @@ function CardForm({
         <p style={{ marginTop: 12, fontSize: 13, color: "rgba(26,26,26,0.6)", lineHeight: 1.5 }}>
           By saving your card, you agree Stretchy can charge it ${(priceNZD * quantity).toFixed(2)} for this booking
           {quantity > 1 ? ` (your ${quantity} places)` : ""}, 30 minutes before the session.
-          {popup.outdoors ? " If we call it off for the weather, you don’t pay." : ""}{" "}
+          {popup.outdoors ? " If we call it off for the weather, you don’t pay." : ""}
+          {popupNamesLine(popup) ? ` ${popupNamesLine(popup)}` : ""}{" "}
           <NewTabLink href={CANCELLATION_POLICY_HREF}>Cancellation policy</NewTabLink>
         </p>
       ) : (

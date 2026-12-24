@@ -13,8 +13,7 @@ import { roomLabel } from "@/lib/places";
 import { phase } from "@/lib/sessionTimes";
 import { NewTabLink, HOW_IT_WORKS_HREF } from "@/components/PolicyLinks";
 import { locationTheme } from "@/lib/locationColours";
-import { popupOf, popupPriceLine } from "@/lib/popup";
-import { formatDay, formatTime } from "@/lib/sessionTimes";
+import { popupOf, popupPrice } from "@/lib/popup";
 
 const TYPE_COLORS: Record<string, string> = {
   yoga: "#902F8A", pilates: "#0000FF", breath: "#29ABE2",
@@ -60,40 +59,10 @@ function getStatus(s: DBSession) {
   };
 }
 
-// A pop-up · set price session (lib/popup.ts): its own photo, one price, the
-// drink included, and no price-drop lines.
-function PopupCard({ s }: { s: DBSession }) {
-  const p = popupOf(s)!;
-  const holds = s.current_holds || 0;
-  const full = holds >= s.max_attendees;
-  const teacher = s.teacher_name?.split(" ")[0];
-  return (
-    <Link href={`/sessions/${s.id}`} className="block group">
-      <div className="bg-white rounded-card border-2 border-ink overflow-hidden">
-        {p.photo && (
-          <div className="relative">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={p.photo} alt="" className="block w-full h-44 object-cover border-b-2 border-ink" />
-            <span className="absolute top-3 right-3 font-mono text-[11px] font-extrabold tracking-wide px-2.5 py-1 rounded-pill" style={{ backgroundColor: "#716F39", color: "#FFFFFF" }}>
-              {full ? "FULL" : "SUMMER POP-UP"}
-            </span>
-          </div>
-        )}
-        <div className="p-4 flex flex-col gap-1">
-          <h2 className="font-display font-bold text-ink leading-tight m-0" style={{ fontSize: "22px" }}>{s.title}</h2>
-          <p className="text-sm text-ink m-0">{[formatDay(s.starts_at), formatTime(s.starts_at), teacher ? `with ${teacher}` : null].filter(Boolean).join(" · ")}</p>
-          <p className="text-sm text-ink font-bold m-0">{popupPriceLine(p)}</p>
-          <p className="font-mono text-xs font-bold uppercase tracking-wide m-0 mt-1" style={{ color: full ? "#14110F" : "#716F39" }}>
-            {full ? "Full" : `${s.max_attendees} max`}
-          </p>
-        </div>
-      </div>
-    </Link>
-  );
-}
-
+// Pop-ups (lib/popup.ts) use the same card in their own green, with one price
+// and the drink where the price-drop lines would be (Kimberley, 24 Dec 2026).
 function SessionCard({ s }: { s: DBSession }) {
-  if (popupOf(s)) return <PopupCard s={s} />;
+  const pop = popupOf(s);
   // Each location has its own colour (lib/locationColours.ts).
   const theme     = locationTheme(s);
   const typeColor = theme.accent;
@@ -105,7 +74,9 @@ function SessionCard({ s }: { s: DBSession }) {
   const dayStr    = startDate.toLocaleDateString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "short", day: "numeric", month: "short" }).toUpperCase();
   const timeStr   = startDate.toLocaleTimeString("en-NZ", { timeZone: "Pacific/Auckland", hour: "numeric", minute: "2-digit", hour12: true }).toUpperCase();
   // Confirmed, or always going ahead (lib/alwaysOn.ts, until end of Feb 2027).
-  const confirmed = s.state === "confirmed" || alwaysOn(s.starts_at);
+  // Pop-ups have no minimum, so they always count.
+  const confirmed = !!pop || s.state === "confirmed" || alwaysOn(s.starts_at);
+  const popLabel = holds >= s.max_attendees ? "Full" : holds > 0 ? `${holds} in · still room to join` : "Room to join";
 
   return (
     <Link href={`/sessions/${s.id}`} className="block group">
@@ -122,6 +93,7 @@ function SessionCard({ s }: { s: DBSession }) {
         </div>
         <div className="flex items-center gap-2 mb-3">
           <span className="font-mono text-xs font-bold px-2.5 py-1.5 rounded-pill" style={{ backgroundColor: typeColor, color: theme.onAccent }}>{typeLabel}</span>
+          {pop && <span className="font-mono text-xs font-bold px-2.5 py-1.5 rounded-pill" style={{ backgroundColor: typeColor, color: theme.onAccent }}>SUMMER POP-UP</span>}
         </div>
         <h2 className="font-display font-bold text-ink leading-tight mb-1" style={{ fontSize: "22px" }}>{s.title}</h2>
         <p className="text-sm text-muted mb-1">{s.location_name}</p>
@@ -132,8 +104,10 @@ function SessionCard({ s }: { s: DBSession }) {
         )}
         {!s.teacher_name && <div className="mb-2" />}
         <div className="mb-3">
-          <CapacityPips min={s.min_attendees} max={s.max_attendees} held={holds} accent={typeColor} showMinLine />
-          <PriceEnds
+          <CapacityPips min={pop ? 0 : s.min_attendees} max={s.max_attendees} held={holds} accent={typeColor} showMinLine={!pop} />
+          {pop ? (
+            <p className="font-mono text-[10px] font-extrabold tracking-[0.1em] uppercase mt-1.5" style={{ color: theme.textAccent }}>{popLabel}</p>
+          ) : <PriceEnds
             className="font-mono text-[10px] font-extrabold tracking-[0.1em] text-ink/60 mt-1.5"
             openingPrice={status.price}
             floorPrice={status.price}
@@ -142,14 +116,18 @@ function SessionCard({ s }: { s: DBSession }) {
             max={s.max_attendees}
             showEnds={false}
             minLine={{ min: s.min_attendees, price: status.price }}
-          />
+          />}
         </div>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
+          {pop ? (
+            <p className="text-[15px] font-bold leading-tight text-ink">{pop.drink ? `${pop.drink.charAt(0).toUpperCase()}${pop.drink.slice(1)} included` : ""}</p>
+          ) : (
           <p className="font-mono text-xs font-bold uppercase tracking-wide" style={{ color: status.color }}>
             {status.label}
           </p>
+          )}
           <div className="font-mono font-bold text-sm px-3 py-1.5 rounded-pill flex-shrink-0 flex items-baseline gap-0.5" style={{ backgroundColor: typeColor, color: theme.onAccent }}>
-<span className="text-xs font-semibold">$</span><span>{status.price.toFixed(2)}</span><span className="text-xs font-semibold ml-1">max</span>
+            {pop ? <span>{popupPrice(pop)}</span> : <><span className="text-xs font-semibold">$</span><span>{status.price.toFixed(2)}</span><span className="text-xs font-semibold ml-1">max</span></>}
           </div>
         </div>
       </div>
