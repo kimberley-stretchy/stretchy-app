@@ -5,46 +5,26 @@ import { styleAndLevel } from "@/lib/sessionDisplay";
 import { sessionTimes } from "@/lib/sessionTimes";
 import { locationTheme } from "@/lib/locationColours";
 import {
-  popupOf, popupPrice, popupNamesLine, freeCancelHours, canCancelFree, POPUP_WEATHER,
+  popupOf, popupPrice, freeCancelHours, canCancelFree, POPUP_WEATHER,
 } from "@/lib/popup";
 import type { SessionViewData } from "@/components/sessions/SessionView";
 
 // The session page for a pop-up · set price session (KINSHIP_POPUPS_BRIEF.md
-// section 3). Laid out like the usual page (SessionView): title, the session as
+// section 3). Same layout as the usual page (SessionView): title, the session as
 // rows, the price box, the button, the grey timing rows, the policy link. Only
-// the price and drink wording differ. The pop-up's photo, intro and "How it
-// goes" follow underneath (Kimberley, 24 Dec 2026). No price-drop lines at all.
+// the price and drink wording differ: no photo or write-up (Kimberley, 24 Dec
+// 2026), and no price-drop lines at all.
 
 export type PopupViewData = SessionViewData & {
   popup?: unknown;
-  gemName?: string | null;
-  what_to_bring?: string[] | null;
-  bring_title?: string | null;
-  bring_note?: string | null;
 };
-
-const first = (n?: string | null) => n?.trim().split(/\s+/)[0] || null;
 
 export default function PopupSessionView({ s, action }: { s: PopupViewData; action: React.ReactNode }) {
   const p = popupOf(s)!;
   const t = sessionTimes(s);
   const accent = locationTheme(s).accent;
-  const teacher = first(s.teacherName);
-  const gem = first(s.gemName);
   const venue = p.venueShort || s.location_name;
   const mins = s.duration_mins || 60;
-
-  const howItGoes = [
-    `${t.startTime}: ${mins} minutes of yoga${p.outdoors ? " outside" : ""}${teacher ? ` with ${teacher}` : ""}`,
-    p.drink ? `Then the Social Stretch: your ${p.drink} from ${venue}, plus chats` : "Then the Social Stretch: coffee and chats",
-    teacher && gem ? `Say kia ora to ${teacher} and ${gem}, your GEM` : gem ? `Say kia ora to ${gem}, your GEM` : teacher ? `Say kia ora to ${teacher}` : null,
-    "BYO mat, make some new mates",
-  ].filter(Boolean) as string[];
-
-  // HQ's "Bring with you" lines; the older what-to-bring list if those are empty.
-  const bringTitle = (s.bring_title ?? "").trim() || (s.what_to_bring ?? []).filter(Boolean).join(", ");
-  const bringNote = (s.bring_note ?? "").trim();
-  const names = popupNamesLine(p);
 
   const { style, level } = styleAndLevel(s.description, s.movement_type);
   const holds = s.current_holds || 0;
@@ -110,27 +90,6 @@ export default function PopupSessionView({ s, action }: { s: PopupViewData; acti
       <p className="m-0 text-[13px] font-bold text-ink/60">
         <NewTabLink href={CANCELLATION_POLICY_HREF}>Cancellation policy</NewTabLink>
       </p>
-
-      {/* 7. About this pop-up */}
-      {p.photo && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={p.photo} alt="" className="block w-full rounded-card border-2 border-ink object-cover mt-2" style={{ aspectRatio: "4 / 3" }} />
-      )}
-      {(p.headline || p.intro) && (
-        <div className="flex flex-col gap-2 items-start">
-          {p.headline && <h2 className="font-display font-bold text-ink m-0 uppercase" style={{ fontSize: "clamp(22px, 6vw, 28px)", lineHeight: 1 }}>{p.headline}</h2>}
-          {p.intro && <p className="m-0 text-[15px] leading-[1.45] text-ink">{p.intro}</p>}
-        </div>
-      )}
-      <div className="flex flex-col gap-1.5">
-        <p className="m-0 font-mono text-[10px] font-extrabold tracking-[0.08em] uppercase" style={{ color: accent }}>How it goes</p>
-        <ul className="m-0 pl-5 flex flex-col gap-1 text-[14px] leading-[1.4] text-ink list-disc">
-          {howItGoes.map((line) => <li key={line}>{line}</li>)}
-        </ul>
-      </div>
-      {bringTitle && <InfoRows closed rows={[{ label: "Bring", color: "#0000FF", bold: bringTitle, grey: bringNote || undefined }]} />}
-      {names && <p className="m-0 text-[13px] leading-[1.45] text-ink/70">{names}</p>}
-      <p className="m-0 text-[14px] font-bold text-ink">Every body welcome. Come solo, leave with a crew.</p>
     </div>
   );
 }
