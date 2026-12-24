@@ -106,7 +106,7 @@ function SessionCard({ s }: { s: DBSession }) {
         <div className="mb-3">
           <CapacityPips min={pop ? 0 : s.min_attendees} max={s.max_attendees} held={holds} accent={typeColor} showMinLine={!pop} />
           {pop ? (
-            pop.drink && <p className="font-mono text-[10px] font-extrabold tracking-[0.1em] uppercase text-ink mt-1.5">{pop.drink} included</p>
+            <p className="font-mono text-[10px] font-extrabold tracking-[0.1em] uppercase mt-1.5" style={{ color: theme.textAccent }}>{popLabel}</p>
           ) : <PriceEnds
             className="font-mono text-[10px] font-extrabold tracking-[0.1em] text-ink/60 mt-1.5"
             openingPrice={status.price}
@@ -118,10 +118,14 @@ function SessionCard({ s }: { s: DBSession }) {
             minLine={{ min: s.min_attendees, price: status.price }}
           />}
         </div>
-        <div className="flex items-center justify-between">
-          <p className="font-mono text-xs font-bold uppercase tracking-wide" style={{ color: pop ? theme.textAccent : status.color }}>
-            {pop ? popLabel : status.label}
+        <div className="flex items-center justify-between gap-3">
+          {pop ? (
+            <p className="text-[15px] font-bold leading-tight text-ink">{pop.drink ? `${pop.drink.charAt(0).toUpperCase()}${pop.drink.slice(1)} included` : ""}</p>
+          ) : (
+          <p className="font-mono text-xs font-bold uppercase tracking-wide" style={{ color: status.color }}>
+            {status.label}
           </p>
+          )}
           <div className="font-mono font-bold text-sm px-3 py-1.5 rounded-pill flex-shrink-0 flex items-baseline gap-0.5" style={{ backgroundColor: typeColor, color: theme.onAccent }}>
             {pop ? <span>{popupPrice(pop)}</span> : <><span className="text-xs font-semibold">$</span><span>{status.price.toFixed(2)}</span><span className="text-xs font-semibold ml-1">max</span></>}
           </div>
