@@ -6,6 +6,10 @@ import HQShell from "@/components/hq/HQShell";
 import { calculatePrice } from "@/lib/pricing";
 import { locationTheme } from "@/lib/locationColours";
 import { byFirstName } from "@/lib/byFirstName";
+import { popupOf, popupPrice } from "@/lib/popup";
+import { finalCharge } from "@/lib/sessionTimes";
+import { relativeDay } from "@/lib/relativeDay";
+import WeatherPanel, { type WeatherStamp } from "@/components/hq/WeatherPanel";
 
 const T = {
   ink:    "#14110F",
@@ -69,6 +73,10 @@ type Session = {
   state: string;
   is_draft: boolean;
   keep_alive_at?: string | null;
+  popup?: unknown;
+  weather_call?: WeatherStamp | null;
+  names_sent_at?: string | null;
+  waitlist_count?: number;
 };
 
 export default function AdminSessionsPage() {
@@ -478,6 +486,18 @@ const EMAIL_LABELS: Record<string, string> = {
   host_scheduled_gem: "GEM — assigned",
   host_cancelled_teacher: "Teacher — cancelled",
   host_cancelled_gem: "GEM — cancelled",
+  weather_on: "Weather — we're on",
+  weather_off: "Weather — called off",
+  weather_moved: "Weather — moved",
+  host_weather_on: "Team — weather, on",
+  host_weather_off: "Team — weather, called off",
+  host_weather_moved: "Team — weather, moved",
+  venue_weather_on: "Venue — weather, on",
+  venue_weather_off: "Venue — weather, called off",
+  venue_weather_moved: "Venue — weather, moved",
+  venue_names: "Venue — first names",
+  waitlist_joined: "Waitlist — joined",
+  waitlist_place_open: "Waitlist — place opened",
 };
 
 function SessionCard({
@@ -513,7 +533,25 @@ function SessionCard({
 
   // One panel at a time under the card: the people (with the emails they've
   // been sent underneath), or the handful of less-used actions.
-  const [panel, setPanel] = useState<"people" | "more" | null>(null);
+  const [panel, setPanel] = useState<"people" | "more" | "weather" | null>(null);
+  // Pop-up · set price (lib/popup.ts): one price, no minimum, the weather call
+  // and the café's names list.
+  const pop = popupOf(s);
+  const canCallWeather = !!pop?.outdoors && !s.is_draft && (s.state === "open" || s.state === "confirmed") && Date.now() < finalCharge(s.starts_at).getTime();
+  const canSendNames = !!pop?.venueShort && !s.is_draft && live && !ran && relativeDay(s.starts_at) === "today";
+  const [namesSentAt, setNamesSentAt] = useState<string | null>(s.names_sent_at ?? null);
+  const [sendingNames, setSendingNames] = useState(false);
+
+  async function sendNames() {
+    if (sendingNames) return;
+    if (!confirm(`Send ${pop?.venueShort} the first names of everyone booked${namesSentAt ? " again" : ""}? They also get the final list by themselves 30 minutes before.`)) return;
+    setSendingNames(true);
+    const res = await fetch(`/api/admin/sessions/${s.id}/names`, { method: "POST" }).catch(() => null);
+    const data = await res?.json().catch(() => ({}));
+    setSendingNames(false);
+    if (res?.ok) { setNamesSentAt(new Date().toISOString()); alert(`Sent: ${data.places} ${data.places === 1 ? "person" : "people"}.`); }
+    else alert(data?.error ?? "Could not send the names.");
+  }
   const [attendees, setAttendees] = useState<Attendee[] | null>(null);
   const [emails, setEmails] = useState<EmailLogRow[] | null>(null);
   const [hiccups, setHiccups] = useState<BookingError[]>([]);
@@ -533,7 +571,7 @@ function SessionCard({
     setHiccups(b.errors ?? []);
   }
 
-  function toggle(p: "people" | "more") {
+  function toggle(p: "people" | "more" | "weather") {
     const next = panel === p ? null : p;
     setPanel(next);
     if (next === "people" && attendees === null) loadPeople();
@@ -586,6 +624,8 @@ function SessionCard({
           <span style={tag}>{STATE_LABELS[s.state] ?? s.state.toUpperCase()}</span>
           {s.is_draft && <span style={tag}>DRAFT · NOT LIVE</span>}
           {s.keep_alive_at && s.state === "open" && <span style={tag}>KEPT ALIVE</span>}
+          {s.weather_call && <span style={tag}>{s.weather_call.call === "on" ? "WEATHER: ON ☀️" : s.weather_call.call === "off" ? "WEATHER: CALLED OFF" : "MOVED FOR WEATHER"}</span>}
+          {namesSentAt && <span style={tag}>NAMES SENT</span>}
         </div>
       </div>
 
@@ -594,9 +634,13 @@ function SessionCard({
         <span>{s.current_holds} / {s.max_attendees} {ran ? "CAME" : "IN"}</span>
         {ran
           ? <span style={{ color: "rgba(20,17,15,.6)" }}>{s.checked_in ?? 0} CHECKED IN</span>
+          : pop
+          ? (s.waitlist_count ?? 0) > 0 && <span style={{ color: "rgba(20,17,15,.6)" }}>{s.waitlist_count} ON THE WAITLIST</span>
           : <span style={{ color: "rgba(20,17,15,.6)" }}>{needsMore > 0 && live ? `${needsMore} MORE TO GO AHEAD` : `MIN ${s.min_attendees}`}</span>}
-        <span>{ran ? "FINAL" : "NOW"} ${currentPrice.toFixed(2)}</span>
-        <span style={{ color: "rgba(20,17,15,.6)" }}>${s.cost_base} + ${s.revenue_target}</span>
+        {pop
+          ? <span>SET PRICE {popupPrice(pop)}</span>
+          : <><span>{ran ? "FINAL" : "NOW"} ${currentPrice.toFixed(2)}</span>
+            <span style={{ color: "rgba(20,17,15,.6)" }}>${s.cost_base} + ${s.revenue_target}</span></>}
       </div>
 
       {/* Main actions */}
@@ -604,12 +648,16 @@ function SessionCard({
         {s.is_draft && (
           <button onClick={() => onPublish(s.id)} disabled={publishing} style={pill(true)}>{publishing ? "PUBLISHING…" : "PUBLISH"}</button>
         )}
+        {canCallWeather && <button onClick={() => toggle("weather")} style={pill(panel === "weather")} aria-expanded={panel === "weather"}>WEATHER CALL</button>}
+        {canSendNames && <button onClick={sendNames} disabled={sendingNames} style={pill()}>{sendingNames ? "SENDING…" : namesSentAt ? "SEND NAMES AGAIN" : "SEND NAMES"}</button>}
         <button onClick={() => toggle("people")} style={pill(panel === "people")}>PEOPLE · {s.current_holds}</button>
         {s.state !== "cancelled" && <Link href={`/host/session/${s.id}/run-sheet`} style={pill()}>RUN SHEET</Link>}
         <Link href={`/sessions/${s.id}`} style={pill()}>VIEW</Link>
         {live && <Link href={`/admin/sessions/new?edit=${s.id}`} style={pill()}>EDIT</Link>}
         <button onClick={() => toggle("more")} style={pill(panel === "more")} aria-expanded={panel === "more"}>MORE {panel === "more" ? "▴" : "▾"}</button>
       </div>
+
+      {panel === "weather" && <WeatherPanel session={s} onDone={() => window.location.reload()} />}
 
       {/* More: the less-used actions */}
       {panel === "more" && (
@@ -618,7 +666,7 @@ function SessionCard({
           {(s.state === "open" || s.state === "confirmed") && (
             <button onClick={() => onRequestSub(s.id, s.title)} disabled={requestingSub} style={pill()}>{requestingSub ? "SENDING…" : "NEED A SUB"}</button>
           )}
-          {s.state === "open" && (
+          {s.state === "open" && !pop && (
             <button
               onClick={() => onConfirm(s.id, s.title, s.current_holds, s.min_attendees)}
               disabled={confirming}

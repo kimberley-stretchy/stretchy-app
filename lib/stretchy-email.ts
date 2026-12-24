@@ -247,7 +247,12 @@ export type AttendeeEmailType =
   | "shout_called_off"
   | "shout_released"
   | "shout_unclaimed_nudge"
-  | "shout_refunded";
+  | "shout_refunded"
+  | "weather_on"
+  | "weather_off"
+  | "weather_moved"
+  | "waitlist_joined"
+  | "waitlist_place_open";
 
 export interface AttendeeEmailPayload {
   to: string;
@@ -286,6 +291,10 @@ export interface AttendeeEmailPayload {
   shoutWhy?: "giver" | "choice" | "expired";
   /** shout_called_off: "giver" (we called it off) or "mate" (the giver cancelled their shout). */
   shoutRole?: "giver" | "mate";
+  /** weather_moved: the date it was on (startsAt is the new one). */
+  movedFrom?: string;
+  /** Waitlist emails: the "Leave the waitlist" link's token. */
+  leaveToken?: string;
   /** Buddy intro: first names + Say hello lines (one for a pair, more for a small group). */
   buddies?: { name: string; hello?: string }[];
   /** Buddy solo: their own Say hello line, to use in person. */

@@ -87,6 +87,8 @@ function cleanPopup(v: unknown): Record<string, unknown> | null {
     if (t) out[k] = t.slice(0, k === "intro" ? 600 : 200);
   }
   if (r.outdoors) out.outdoors = true;
+  const each = Number(r.perPerson);
+  if (each > 0) out.perPerson = Math.round(each * 100) / 100; // what the venue gets per ticket (HQ only)
   return out;
 }
 async function savePopup(supabase: ReturnType<typeof getSupabase>, id: string, popup: unknown) {
@@ -183,8 +185,24 @@ export async function GET(request: NextRequest) {
     if (!popErr) (rows || []).forEach((r: { id: string; popup: unknown }) => { popups[r.id] = r.popup; });
   }
 
+  // Weather call, names list and waitlist (pop-ups). Read separately, like the others.
+  const popupOps: Record<string, { weather_call: unknown; names_sent_at: string | null }> = {};
+  const waiting: Record<string, number> = {};
+  const popupIds = Object.keys(popups);
+  if (popupIds.length > 0) {
+    const [ops, wl] = await Promise.all([
+      supabase.from("sessions").select("id, weather_call, names_sent_at").in("id", popupIds),
+      supabase.from("session_waitlist").select("session_id").in("session_id", popupIds),
+    ]);
+    (ops.data || []).forEach((r: { id: string; weather_call: unknown; names_sent_at: string | null }) => { popupOps[r.id] = r; });
+    (wl.data || []).forEach((r: { session_id: string }) => { waiting[r.session_id] = (waiting[r.session_id] || 0) + 1; });
+  }
+
   const sessions = (data || []).map((s) => ({
     ...s,
+    weather_call: popupOps[s.id]?.weather_call ?? null,
+    names_sent_at: popupOps[s.id]?.names_sent_at ?? null,
+    waitlist_count: waiting[s.id] || 0,
     popup: popups[s.id] ?? null,
     venue_email: venueContacts[s.id]?.venue_email ?? null,
     social_venue_email: venueContacts[s.id]?.social_venue_email ?? null,

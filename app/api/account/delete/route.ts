@@ -27,6 +27,8 @@ export async function DELETE(request: NextRequest) {
   // Release any active holds (so other attendees aren't affected)
   await admin.from("holds").update({ state: "released" }).eq("user_id", user.id).eq("state", "active");
 
+  await admin.from("session_waitlist").delete().eq("user_id", user.id);
+
   // Delete attendee record
   await admin.from("attendees").delete().eq("auth_user_id", user.id);
 

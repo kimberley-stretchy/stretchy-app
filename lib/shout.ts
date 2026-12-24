@@ -4,6 +4,7 @@ import { maxPriceToPromise, calculatePrice } from "@/lib/pricing";
 import { phase } from "@/lib/sessionTimes";
 import { sendAttendeeEmail } from "@/lib/stretchy-email";
 import { buildSessionEmailExtras } from "@/lib/sessionEmailContext";
+import { syncWaitlist } from "@/lib/waitlist";
 import { findAuthUserIdByEmail, VALID_EMAIL } from "@/lib/compPlace";
 import { MAX_SHOUTS, SHOUT_NOTE_MAX } from "@/lib/shoutWords";
 
@@ -247,6 +248,7 @@ export async function finaliseShout(
     return { error: "Paid, but we couldn’t hold the place. We’ll sort it and be in touch.", status: 500 };
   }
   await admin.from("shouts").update({ hold_id: hold.id }).eq("id", shout.id);
+  await syncWaitlist(admin, shout.session_id); // it may just have filled up
 
   await sendShoutEmails(admin, { ...shout, state: "paid", hold_id: hold.id }, session).catch((e) => console.error("shout emails error:", e));
 

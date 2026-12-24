@@ -21,7 +21,8 @@ import {
 } from "@/lib/sessionDecision";
 import { followUpFailedCards, nightBeforeCardSummary } from "@/lib/confirmCards";
 import { sendFirstStretchyFollowUps } from "@/lib/firstStretchyFollowUp";
-import { sendUpcomingVenueHolds } from "@/lib/notifyVenue";
+import { sendUpcomingVenueHolds, sendDueNamesLists } from "@/lib/notifyVenue";
+import { syncAllWaitlists } from "@/lib/waitlist";
 import { stepsDue, hoursUntil, NUDGE_HOURS, HQ_WINDOW_HOURS, DECISION_HOURS } from "@/lib/sessionSchedule";
 
 /**
@@ -386,5 +387,20 @@ export async function GET(request: NextRequest) {
     console.error("Shout clear-up error:", e);
   }
 
-  return NextResponse.json({ nudged, checked: (sessions ?? []).length, results, cards, followUps, venueHolds, buddies, shouts });
+  // ── I) POP-UPS: NAMES LIST + WAITLIST ───────────────────────────────────────
+  // Joining closed → the café gets today's first names. Any place that's opened
+  // up at a full session → the waitlist is told.
+  const popups = { namesSent: 0, waitlistTold: 0 };
+  try {
+    popups.namesSent = await sendDueNamesLists(admin, now);
+  } catch (e) {
+    console.error("Names list error:", e);
+  }
+  try {
+    popups.waitlistTold = await syncAllWaitlists(admin, now);
+  } catch (e) {
+    console.error("Waitlist error:", e);
+  }
+
+  return NextResponse.json({ nudged, checked: (sessions ?? []).length, results, cards, followUps, venueHolds, buddies, shouts, popups });
 }

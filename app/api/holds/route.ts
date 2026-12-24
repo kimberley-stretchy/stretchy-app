@@ -11,6 +11,7 @@ import { sendAttendeeEmail } from "@/lib/stretchy-email";
 import { buildSessionEmailExtras, isFirstStretchy } from "@/lib/sessionEmailContext";
 import { recordInvite } from "@/lib/invites";
 import { mateCancelsClaimed } from "@/lib/shoutCancel";
+import { syncWaitlist, onWaitlist, BEATEN_TO_IT } from "@/lib/waitlist";
 
 // Age in whole years from a YYYY-MM-DD date-of-birth string.
 function ageFromDob(dob: string): number | null {
@@ -130,7 +131,8 @@ export async function POST(request: NextRequest) {
   // Never more people than the room holds.
   const placesLeft = session.max_attendees - holdCount;
   if (placesLeft <= 0) {
-    return NextResponse.json({ error: "This one’s full. Have a look at what else is on." }, { status: 400 });
+    const waiting = await onWaitlist(admin, sessionId, user.id);
+    return NextResponse.json({ error: waiting ? BEATEN_TO_IT : "This one’s full. Have a look at what else is on." }, { status: 400 });
   }
   if (quantity > placesLeft) {
     return NextResponse.json({ error: `Only ${placesLeft === 1 ? "1 place is" : `${placesLeft} places are`} left for this one.` }, { status: 400 });
@@ -469,6 +471,9 @@ export async function DELETE(request: NextRequest) {
     }
   }
 
+  // A place has opened up: tell anyone on the waitlist.
+  await syncWaitlist(admin, sessionId);
+
   // Send cancellation confirmation email
   try {
     const { data: attendeeData } = await admin.from("attendees").select("name, email").eq("auth_user_id", user.id).single();
@@ -582,7 +587,22 @@ export async function PATCH(request: NextRequest) {
   if (existing && existing.stripe_pi_id === paymentIntentId) {
     // True duplicate/retry of the exact same confirmation — nothing new to record.
     return NextResponse.json({ holdId: existing.id });
-  } else if (existing) {
+  }
+
+  // Still room? Two people can be on the card form for the last place at once
+  // (a waitlist email goes to everyone waiting). Second in isn't charged.
+  const [{ data: room }, { data: activeNow }] = await Promise.all([
+    admin.from("sessions").select("max_attendees").eq("id", sessionId).maybeSingle(),
+    admin.from("holds").select("quantity").eq("session_id", sessionId).eq("state", "active"),
+  ]);
+  const heldNow = (activeNow ?? []).reduce((n, h) => n + (h.quantity ?? 1), 0);
+  if (room && heldNow + quantity > room.max_attendees) {
+    await stripe.paymentIntents.cancel(paymentIntentId).catch((e) => console.error("Cancel PI (just filled) error:", e));
+    const waiting = await onWaitlist(admin, sessionId, user.id);
+    return NextResponse.json({ error: waiting ? BEATEN_TO_IT : "Sorry, those places have just gone. You haven’t been charged." }, { status: 409 });
+  }
+
+  if (existing) {
     // Adding more spots to an existing hold. Consolidate into a single fresh
     // PaymentIntent for the new combined total at the current price, rather
     // than trying to track two separate PaymentIntents against one row —
@@ -666,6 +686,7 @@ export async function PATCH(request: NextRequest) {
   await recordInvite(admin, holdUserId);
   // finalPi.amount is the TOTAL for every spot — the email shows the per-spot price.
   await sendPlaceHeld(admin, holdUserId, sessionId, finalPi.amount / combinedQuantity, combinedQuantity);
+  await syncWaitlist(admin, sessionId);
 
   return NextResponse.json({ holdId: hold.id });
 }
@@ -787,7 +808,8 @@ async function confirmSavedCardBooking(o: {
   const { data: allActive } = await admin.from("holds").select("quantity").eq("session_id", sessionId).eq("state", "active");
   const heldNow = (allActive ?? []).reduce((n, h) => n + (h.quantity ?? 1), 0);
   if (heldNow + quantity > session.max_attendees) {
-    return NextResponse.json({ error: "Sorry, those places have just gone. Have a look at what else is on." }, { status: 409 });
+    const waiting = await onWaitlist(admin, sessionId, userId);
+    return NextResponse.json({ error: waiting ? BEATEN_TO_IT : "Sorry, those places have just gone. Have a look at what else is on." }, { status: 409 });
   }
 
   let holdId: string;
@@ -812,5 +834,6 @@ async function confirmSavedCardBooking(o: {
   const perSpot = maxPriceToPromise(session.cost_base, session.revenue_target, session.min_attendees, heldNow + quantity, true);
   await recordInvite(admin, userId);
   await sendPlaceHeld(admin, userId, sessionId, Math.round(perSpot * 100), combined);
+  await syncWaitlist(admin, sessionId);
   return NextResponse.json({ holdId });
 }

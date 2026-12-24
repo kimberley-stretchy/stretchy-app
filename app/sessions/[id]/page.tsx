@@ -34,6 +34,7 @@ type Session = {
   what_to_bring: string[] | null;
   my_hold_quantity?: number;
   im_interested?: boolean;
+  on_waitlist?: boolean;
   teacherName?: string | null;
   teacherStyle?: string | null;
   gemName?: string | null;
@@ -56,6 +57,12 @@ export default function SessionDetailPage() {
   const [interested, setInterested] = useState(false);
   const [interestBusy, setInterestBusy] = useState(false);
   const didInitInterest = useRef(false);
+  // Waitlist for a full pop-up (lib/waitlist.ts). null = go by what the server says.
+  const [waiting, setWaiting] = useState<boolean | null>(null);
+  const [waitBusy, setWaitBusy] = useState(false);
+  const [waitError, setWaitError] = useState<string | null>(null);
+  const [fromWaitlistEmail, setFromWaitlistEmail] = useState(false);
+  useEffect(() => { setFromWaitlistEmail(new URLSearchParams(window.location.search).get("waitlist") === "1"); }, []);
 
   useEffect(() => {
     const supabase = createClient();
@@ -153,6 +160,28 @@ export default function SessionDetailPage() {
     setInterestBusy(false);
   }
 
+  async function toggleWaitlist(join: boolean) {
+    if (!accessToken) {
+      router.push(`/login?next=/sessions/${params.id}`);
+      return;
+    }
+    if (waitBusy) return;
+    setWaitBusy(true);
+    setWaitError(null);
+    try {
+      const res = await fetch(`/api/sessions/${params.id}/waitlist`, {
+        method: join ? "POST" : "DELETE",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) setWaiting(join);
+      else setWaitError(data.error ?? "That didn’t work. Please try again.");
+    } catch {
+      setWaitError("That didn’t work. Please try again.");
+    }
+    setWaitBusy(false);
+  }
+
   if (loading) {
     return (
       <main className="min-h-screen bg-cream flex items-center justify-center">
@@ -188,6 +217,7 @@ export default function SessionDetailPage() {
   const s = session;
   const { joiningClosed, full } = sessionStatus(s);
   const myPlaces = s.my_hold_quantity ?? 0;
+  const onWaitlist = waiting ?? !!s.on_waitlist;
 
   const action = (
     <>
@@ -199,6 +229,37 @@ export default function SessionDetailPage() {
             >
               {myPlaces === 1 ? "Your place is held" : `Your ${myPlaces} places are held`} · Manage my booking
             </Link>
+          ) : full && popupOf(s) && !joiningClosed ? (
+            // A full pop-up: join the waitlist, and hear if a place opens up.
+            <div className="flex flex-col gap-2">
+              {onWaitlist ? (
+                <p className="m-0 w-full text-center rounded-pill py-[13px] px-[18px] font-bold text-[15px]" style={{ background: "#716F39", color: "#F7F0E8" }}>
+                  You&rsquo;re on the waitlist ✓
+                </p>
+              ) : (
+                <button
+                  onClick={() => toggleWaitlist(true)}
+                  disabled={waitBusy}
+                  className="block w-full rounded-pill py-[13px] px-[18px] font-bold text-[15px] disabled:opacity-60"
+                  style={{ background: "#14110F", color: "#F7F0E8" }}
+                >
+                  {waitBusy ? "One sec…" : "Join the waitlist"}
+                </button>
+              )}
+              <p className="m-0 text-[13px] text-ink/70 text-center">
+                {onWaitlist ? (
+                  <>
+                    {fromWaitlistEmail
+                      ? "Someone just beat you to it. You’re still on the waitlist, and we’ll email you if another place opens up."
+                      : "We’ll email you if a place opens up. First to hold it gets it."}{" "}
+                    <button type="button" onClick={() => toggleWaitlist(false)} disabled={waitBusy} className="font-bold underline">Leave the waitlist</button>
+                  </>
+                ) : (
+                  "It’s full right now. Join the waitlist and we’ll email you if a place opens up."
+                )}
+              </p>
+              {waitError && <p className="m-0 text-[13px] text-center font-bold text-ink" role="alert">{waitError}</p>}
+            </div>
           ) : full ? (
             // Every place taken: no walk-ins either.
             <div className="flex flex-col gap-2">
