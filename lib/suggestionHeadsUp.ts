@@ -205,9 +205,10 @@ export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: Hea
 }
 
 /** Sends one heads-up and logs it. Never throws. */
-export async function sendHeadsUp(g: SessionGroup, to: string, name?: string | null, logType?: string, notes?: HeadsUpNotes): Promise<boolean> {
+export async function sendHeadsUp(g: SessionGroup, to: string, name?: string | null, logType?: string, notes?: HeadsUpNotes, prefix = ""): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) return false;
-  const { subject, html } = renderHeadsUp(g, name, notes);
+  const { subject: plainSubject, html } = renderHeadsUp(g, name, notes);
+  const subject = prefix + plainSubject;
   try {
     const { data, error } = await new Resend(process.env.RESEND_API_KEY).emails.send({ from: FROM, to, reply_to: REPLY_TO, subject, html });
     await logEmail({ recipient: to, emailType: logType ?? headsUpType(g.key), subject, resendId: data?.id ?? null, status: error ? "error" : "sent", error: error ? (error as { message?: string }).message ?? String(error) : null });
