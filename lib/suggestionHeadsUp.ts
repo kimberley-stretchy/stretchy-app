@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { page, h1, hey, msg, label, box, button, row, FROM, REPLY_TO, HQ_EMAIL, APP_URL, type Scheme } from "@/lib/stretchy-email";
+import { page, h1, hey, msg, label, box, button, row, FROM, REPLY_TO, HQ_EMAIL, APP_URL, lockColours, type Scheme } from "@/lib/stretchy-email";
 import { logEmail } from "@/lib/emailLog";
 import { popupOf, popupPriceWith, freeCancelHours } from "@/lib/popup";
 
@@ -98,15 +98,16 @@ const SHOW = 6;
 // Extras for particular groups (Kimberley, 28 Dec 2026): a banner at the top, the
 // "What" line in our words, and a PS. Any group can have them; one that isn't
 // listed looks as it always has.
-type GroupExtras = { hero: { file: string; alt: string }; what: string; ps: string };
+type GroupExtras = { scheme?: string; hero: { file: string; alt: string }; what: string; ps: string };
 const PS = "Bring a mate, it’s better with friends.";
 const EXTRAS: Record<string, GroupExtras> = {
   "kinship-pop-up-takapuna": {
-    hero: { file: "kinship-headsup-header.jpg", alt: "Takapuna Saturday pop-ups. Kinship x Stretchy, 7.15am from 30 Jan." },
+    hero: { file: "kinship-headsup-banner.jpg", alt: "Takapuna Saturday pop-ups. Kinship x Stretchy, 7.15am from 30 Jan." },
     what: "60 mins open-level vinyasa yoga, then coffee and chats",
     ps: PS,
   },
   "st-heliers-evening": {
+    scheme: "orange",
     hero: { file: "st-heliers-evening-headsup-header.jpg", alt: "Evening Stretchy is back. Thursdays: St Heliers from 7 Jan, Ponsonby from 14 Jan." },
     what: "60 mins open-level vinyasa yoga, then drinks and chats",
     ps: PS,
@@ -156,7 +157,7 @@ function renderPopupHeadsUp(g: SessionGroup, name?: string | null, notes: HeadsU
     <p style="color:${sc.text};font-size:12px;line-height:1.5;margin:0 0 6px;">You’re getting this because you asked us to let you know about a Stretchy in ${esc(area)}. Rather not hear from us? Just reply and we’ll take you off the list.</p>
     <p style="font-size:12px;margin:0 0 6px;"><a href="${APP_URL}/terms#cancellation" style="color:${sc.text};">Cancellation policy ↗</a></p>
   `, { highlight: false, hero: heroOf(x) });
-  return { subject, html };
+  return { subject, html: x ? lockColours(html) : html };
 }
 
 export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: HeadsUpNotes): { subject: string; html: string } {
@@ -174,7 +175,7 @@ export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: Hea
     // "Water Boy St Heliers, 3 min walk (pay your own)"
     ? `${socialVenue}${socialNote ? `, ${socialNote.replace(/\s*·\s*(pay your own.*)$/i, " ($1)")}` : ""}`
     : [socialVenue, socialNote].filter(Boolean).join(" · ");
-  const scheme = SCHEMES.find(([k]) => plain(where).includes(k))?.[1] ?? "orange";
+  const scheme = x?.scheme ?? SCHEMES.find(([k]) => plain(where).includes(k))?.[1] ?? "orange";
   const subject = `From ${day(first.starts_at)}: ${where} ${plural} are on 🙌`;
   const more = g.sessions.length - SHOW;
 
@@ -200,7 +201,7 @@ export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: Hea
     <p style="color:${sc.text};font-size:12px;line-height:1.5;margin:0 0 6px;opacity:.8;">You’re getting this one-off email because you asked to hear if this session went ahead. Questions? Just reply.</p>
     <p style="font-size:12px;margin:0 0 6px;"><a href="${APP_URL}/#how-it-works" style="color:${sc.text};">How it works ↗</a> · <a href="${APP_URL}/terms#cancellation" style="color:${sc.text};">Cancellation policy ↗</a></p>
   `, { highlight: false, hero: heroOf(x) });
-  return { subject, html };
+  return { subject, html: x ? lockColours(html) : html };
 }
 
 /** Sends one heads-up and logs it. Never throws. */
