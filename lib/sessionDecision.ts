@@ -196,7 +196,7 @@ export async function confirmSession(
     title: alwaysOn(session.starts_at) || emailExtras.popup ? "36 hours to go 👋" : "It's going ahead 🎉",
     body: alwaysOn(session.starts_at) || emailExtras.popup
       ? `${session.title}: thanks for holding your place. There's still room, so rally the mates.`
-      : `${session.title} is on. There's still room to join, and the price keeps dropping.`,
+      : `${session.title} is on. There's still room to join${holds > session.min_attendees ? ", and the price keeps dropping" : ""}.`,
     url: `/notifications/going-ahead?session=${session.id}`,
     requireInteraction: true,
   }).catch(console.error);

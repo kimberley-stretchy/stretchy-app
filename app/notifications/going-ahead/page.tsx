@@ -71,7 +71,7 @@ function GoingAheadContent() {
         <p className="text-sm mb-6" style={{ color: "rgba(255,255,255,0.85)" }}>
           {AO
             ? <>Thanks for holding your place at <strong className="text-white">{title}</strong>. More people can still join, and once we&rsquo;ve covered our session costs, the price drops for everyone. No free cancelling from here.</>
-            : <><strong className="text-white">{title}</strong> hit its minimum, so it&rsquo;s going ahead and your place is confirmed. More people can still join and the price keeps dropping. No free cancelling from here.</>}
+            : <><strong className="text-white">{title}</strong> {session && holds >= session.min_attendees ? "hit its minimum, so it’s" : "is"} going ahead and your place is confirmed. More people can still join{session && holds > session.min_attendees ? " and the price keeps dropping" : ""}. No free cancelling from here.</>}
         </p>
 
         {/* Price card */}

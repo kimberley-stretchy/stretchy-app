@@ -16,6 +16,9 @@ Agreed with Kimberley, 2 Dec 2026. Every session starting before 1 March 2027 go
 - Price line: **"Once we've covered our session costs, the price drops for everyone."** Short: **"Drops once we've covered our session costs."**
 - Headcount: site cards "Going ahead ✓ · 12 more people, then the price drops"; emails just "12 more people, then the price drops" (people never knew it might not go ahead). Never "10 more to go ahead".
 - Emails: thank people for holding their place; never "It's going ahead" or 🎉 (Kimberley, 2 Dec 2026). 36 hrs out email: "Thanks for holding your place." + numbers so far + "Once we've hit our session numbers, the price begins to split between everyone. So share it far and wide, because Stretchy is better together." No "Not enough people? You pay nothing."
+- **Only say the price dropped when it did** (Kimberley, 28 Dec 2026). A session can go ahead under its minimum, and then everyone pays the max price.
+  - 36 hrs out, not dropped: "We haven't hit our session numbers yet, so the price hasn't dropped. Once we do, it begins to split between everyone." · dropped: "14 of us are moving together so far, so the price has dropped to $20.27 each."
+  - Final price, not dropped: "We didn't quite hit the numbers for the price to drop this time, so your final price is the max price shown, and not a cent more." · dropped: "14 of us are moving together this morning, so the price dropped for everyone."
 - Don't say: "drops as more people join" on its own (used until 27 Nov 2026), "base costs", "minimum viable session", "paid for".
 
 ## The three moments

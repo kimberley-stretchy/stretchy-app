@@ -112,7 +112,12 @@ function context(p: AttendeeEmailPayload) {
   // The price right now (current headcount, floored at the minimum) — shown
   // next to the cap once more than the minimum are in.
   const rightNow = hasNumbers ? priceRightNow(p.costBase!, p.revenueTarget!, min, held) : null;
+  // Has the price actually dropped below the at-minimum price? Only ever say
+  // "the price dropped" / "keeps dropping" when this is true: a session can go
+  // ahead under the minimum (always going ahead, or HQ kept it alive).
+  const dropped = rightNow != null && opening != null && priceHasDropped(rightNow, opening);
   return {
+    dropped,
     pop, cancelHrs, n, min, max, held, hasNumbers, t, before36, ao, goingAhead, opening, floor, maxNow, rightNow,
     sessionUrl: id ? `${APP_URL}/sessions/${id}` : `${APP_URL}/sessions`,
     manageUrl: id ? `${APP_URL}/hold/${id}` : `${APP_URL}/sessions`,
@@ -418,9 +423,9 @@ function priceNowRow(c: Ctx): Row | null {
 }
 // Always going ahead (lib/alwaysOn.ts) swaps in its own words; the usual words stay for after.
 const ROW_FREE = (c: Ctx): Row => ({ label: "Up to 36 hrs out", bold: "Free to cancel", second: c.ao ? AO_FREE : `If we get ${c.min} people, we’re on. Not enough people? You pay nothing.` });
-const ROW_ROOM = (c: Ctx): Row => ({ label: "36 hrs → 30 mins out", bold: "Still room to join", second: c.ao ? AO_ROOM : "More people can join and the price keeps dropping. No free cancelling from here." });
+const ROW_ROOM = (c: Ctx): Row => ({ label: "36 hrs → 30 mins out", bold: "Still room to join", second: c.ao || (c.goingAhead && !c.dropped) ? AO_ROOM : "More people can join and the price keeps dropping. No free cancelling from here." });
 const ROW_FINAL = (c: Ctx, tail = ""): Row => ({ label: "30 mins out", bold: "Final price charged", second: `${c.opening != null ? `Never more than ${money(c.before36 ? c.opening : c.maxNow ?? c.opening)}.` : "Never more than the max price shown."}${tail}` });
-const ROW_ROOM_NOW = (c: Ctx): Row => ({ label: "36 hrs → 30 mins out", bold: "Still room to join, right now", second: c.ao ? AO_ROOM_NOW : "Join now and you’re in straight away. The price keeps dropping." });
+const ROW_ROOM_NOW = (c: Ctx): Row => ({ label: "36 hrs → 30 mins out", bold: "Still room to join, right now", second: c.ao || !c.dropped ? AO_ROOM_NOW : "Join now and you’re in straight away. The price keeps dropping." });
 const ROW_FINAL_LATE = (c: Ctx): Row => ({ label: "30 mins out", bold: "Final price charged", second: `Joining closes.${c.maxNow != null ? ` Never more than ${money(c.maxNow)}.` : ""}` });
 // Option C: nothing is held when you book; the hold goes on at 36 hrs out.
 const PENDING = " Nothing is held on your card until it’s going ahead.";
@@ -481,17 +486,25 @@ function placeHeldAO(p: AttendeeEmailPayload, c: Ctx) {
 // 4 (always going ahead) — 36 hrs out: thanks again, today's numbers, the
 // details, share it far and wide. No "it's going ahead", no party emoji.
 function thirtySixAO(p: AttendeeEmailPayload, c: Ctx) {
-  const so = c.held > 1 ? `<strong>${c.held} of us are moving together so far.</strong> ` : "";
+  const so = c.held > 1 ? `<strong>${c.held} of us are moving together so far${c.dropped && !p.isComp ? `, so the price has dropped to ${money(c.rightNow!)} each` : ""}.</strong> ` : "";
+  // Places with nothing to pay skip the price talk.
+  const full = c.max > 0 && c.held >= c.max;
+  const price = full ? (p.isComp ? "It’s a full room." : "It’s a full room, so that’s the best price there is.")
+    : p.isComp ? "There’s still room, so share it far and wide, because Stretchy is better together."
+    : c.dropped ? "There’s still room, and it keeps dropping as more people join. So share it far and wide, because Stretchy is better together."
+    : c.min > 0 && c.held >= c.min ? "We’ve hit our session numbers, so the price drops for everyone with the next person to join. So share it far and wide, because Stretchy is better together."
+    : "We haven’t hit our session numbers yet, so the price hasn’t dropped. Once we do, it begins to split between everyone. So share it far and wide, because Stretchy is better together.";
   const html = page("olive", (sc) => `
     ${h1(sc, c.n === 1 ? "Thanks for holding your place." : `Thanks for holding your ${c.n} places.`)}
     ${intro(sc, p, [
-      `${so}Here’s everything you need for the day. Once we’ve hit our session numbers, the price begins to split between everyone. So share it far and wide, because Stretchy is better together.${p.isComp ? ` ${nothingToPay(p)}` : ""}`,
+      `${so}${price}${p.isComp ? ` ${nothingToPay(p)}` : ""}`,
+      "Here’s everything you need for the day.",
     ])}
     ${dayBox(sc, p, c, !p.isComp && priceNowRow(c) ? { row: priceNowRow(c)!, dots: true } : { row: { label: "The room", bold: `${roomNow(c)}`, second: null }, dots: c.max > 0 })}
     ${whoCard(sc, p, c)}
     ${whiteButton(sc, c.manageUrl, "Manage my booking")}
     ${p.isComp ? "" : greyRows(sc, [
-      { label: "From now", bold: "No free cancelling from here", second: "More people can still join. Once we’ve covered our session costs, the price drops for everyone." },
+      { label: "From now", bold: "No free cancelling from here", second: c.dropped ? "More people can still join, right up to 30 minutes before." : "More people can still join. Once we’ve covered our session costs, the price drops for everyone." },
       { label: "30 mins out", bold: "Final price charged", second: c.maxNow != null ? `Joining closes. Never more than ${money(c.maxNow)}.` : "Joining closes. Never more than the max price shown." },
     ])}
     ${links(sc, c)}
@@ -554,8 +567,9 @@ function goingAhead(p: AttendeeEmailPayload, c: Ctx) {
 function stillRoom(p: AttendeeEmailPayload, c: Ctx) {
   if (c.pop) return popupStillRoom(p, c);
   const hitMin = c.min > 0 && c.held >= c.min;
+  const mark = c.dropped ? "📉" : "👋";
   const html = page("orange", (sc) => `
-    ${h1(sc, c.ao ? "There’s still room. 📉" : "It’s going ahead, and there’s still room. 📉")}
+    ${h1(sc, c.ao ? `There’s still room. ${mark}` : `It’s going ahead, and there’s still room. ${mark}`)}
     ${intro(sc, p, [`${c.ao ? `There’s still room at ${esc(p.sessionTitle)},` : `${esc(p.sessionTitle)} ${hitMin ? `hit ${c.min}, so it’s` : "is"} going ahead. There’s still room,`} and you can join up to <strong>30 minutes before</strong>. Come move with us.`])}
     ${c.maxNow != null ? priceBlock(sc, { big: money(c.maxNow), caption: "max per person · incl. GST", leftLabel: inAndRoom(c.held), c, endPrices: true }) : ""}
     ${filledButton(sc, c.sessionUrl, "Hold my place")}
@@ -576,12 +590,22 @@ function finalPrice(p: AttendeeEmailPayload, c: Ctx) {
   const total = eachCents != null ? money((eachCents * c.n) / 100) : (p.totalPrice ?? each);
   const dayWord = c.t?.dayWord ?? "today";
   const crew = c.n === 1 ? "" : " and your crew";
+  // Compare what was actually charged with the most they could have paid. Never
+  // say it dropped unless it did.
+  const maxCents = c.opening != null ? Math.round(c.opening * 100) : null;
+  const known = !p.isComp && eachCents != null && maxCents != null;
+  const didDrop = known && eachCents! < maxCents!;
+  const stayed = known && !didDrop;
+  const room = c.held > 1 ? ` ${c.held} of us are moving together ${dayWord}${didDrop ? ", so the price dropped for everyone" : ""}.` : "";
   const subject = p.isComp
     ? `See you shortly — ${p.sessionTitle}`
     : c.n === 1 ? `Your final price: ${each} — ${p.sessionTitle}` : `Your final price: ${total} for ${c.n} — ${p.sessionTitle}`;
   const html = page("orange", (sc) => `
     ${h1(sc, p.isComp ? "See you shortly. 🕺" : "Your final price. 🕺")}
-    ${intro(sc, p, [`<strong>See you${crew} shortly! ${c.held} of us are moving together ${dayWord}${p.isComp ? `. ${nothingToPay(p)}` : ", so the price dropped for everyone."} Here’s everything you need for today.</strong>`])}
+    ${intro(sc, p, [
+      `<strong>See you${crew} shortly!${room}${p.isComp ? ` ${nothingToPay(p)}` : ""}${stayed ? "" : " Here’s everything you need for today."}</strong>`,
+      ...(stayed ? ["We didn’t quite hit the numbers for the price to drop this time, so your final price is the max price shown, and not a cent more. Here’s everything you need for today."] : []),
+    ])}
     ${priceBlock(sc, {
       big: p.isComp ? (p.shoutFrom ? "Paid for" : "On us") : (c.n === 1 ? each : total),
       caption: p.isComp ? "nothing to pay" : c.n === 1 ? "charged now · incl. GST" : `charged now for ${c.n} places · ${each} each · incl. GST`,
@@ -795,7 +819,7 @@ function shoutCalledOff(p: AttendeeEmailPayload, c: Ctx) {
   if (p.shoutRole === "mate") {
     const from = esc(p.shoutFrom ?? "Your mate");
     const html = page("cream", (sc) => `
-    ${h1(sc, "Change of plan. 💛")}${hey(sc, esc(p.name))}${msg(sc, `${from} can't shout you a place at <strong>${esc(p.sessionTitle)}</strong> after all, so it's been cancelled. You don't pay a thing.`)}${msg(sc, `Still keen? There's often room. Hold your own place${c.pop ? "." : ", and the price keeps dropping as more people join."}`)}${filledButton(sc, c.sessionUrl, "Have a look")}${signOff(sc, "Hope to see you soon")}
+    ${h1(sc, "Change of plan. 💛")}${hey(sc, esc(p.name))}${msg(sc, `${from} can't shout you a place at <strong>${esc(p.sessionTitle)}</strong> after all, so it's been cancelled. You don't pay a thing.`)}${msg(sc, `Still keen? There's often room. Hold your own place.${c.pop ? "" : " Once we’ve covered our session costs, the price drops for everyone."}`)}${filledButton(sc, c.sessionUrl, "Have a look")}${signOff(sc, "Hope to see you soon")}
   `);
     return { subject: `Change of plan — ${p.sessionTitle}`, html };
   }
