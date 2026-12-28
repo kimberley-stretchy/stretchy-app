@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { page, h1, hey, msg, label, box, button, row, FROM, REPLY_TO, HQ_EMAIL, APP_URL } from "@/lib/stretchy-email";
+import { page, h1, hey, msg, label, box, button, row, FROM, REPLY_TO, HQ_EMAIL, APP_URL, lockColours, type Scheme } from "@/lib/stretchy-email";
 import { logEmail } from "@/lib/emailLog";
 import { popupOf, popupPriceWith, freeCancelHours } from "@/lib/popup";
 
@@ -95,6 +95,30 @@ const SCHEMES: [string, string][] = [["herne", "purple"], ["orakei", "orange"], 
 
 const SHOW = 6;
 
+// Extras for particular groups (Kimberley, 28 Dec 2026): a banner at the top, the
+// "What" line in our words, and a PS. Any group can have them; one that isn't
+// listed looks as it always has.
+type GroupExtras = { scheme?: string; hero: { file: string; alt: string }; what: string; ps: string };
+const PS = "Bring a mate, it’s better with friends.";
+const EXTRAS: Record<string, GroupExtras> = {
+  "kinship-pop-up-takapuna": {
+    hero: { file: "kinship-headsup-banner.jpg", alt: "Takapuna Saturday pop-ups. Kinship x Stretchy, 7.15am from 30 Jan." },
+    what: "60 mins open-level vinyasa yoga, then coffee and chats",
+    ps: PS,
+  },
+  "st-heliers-evening": {
+    scheme: "orange",
+    hero: { file: "st-heliers-evening-headsup-header.jpg", alt: "Evening Stretchy is back. Thursdays: St Heliers from 7 Jan, Ponsonby from 14 Jan." },
+    what: "60 mins open-level vinyasa yoga, then drinks and chats",
+    ps: PS,
+  },
+};
+const heroOf = (x?: GroupExtras) => (x ? { src: `${APP_URL}/images/email/${x.hero.file}`, alt: x.hero.alt } : undefined);
+const psLine = (sc: Scheme, text: string, href: string) =>
+  msg(sc, `<strong>PS. ${esc(text)}</strong> <a href="${href}" style="color:${sc.text};font-weight:700;white-space:nowrap;">Hold my place</a>`);
+/** "6.15–7.15pm", to match the banners. */
+const dotted = (range: string) => range.replace(/:/g, ".");
+
 /** Extra bits for one send: a question to reply to, and a one-line PS. */
 export type HeadsUpNotes = { question?: { title: string; text: string }; ps?: string };
 
@@ -106,6 +130,7 @@ function renderPopupHeadsUp(g: SessionGroup, name?: string | null, notes: HeadsU
   const area = tidy(g.title.split("·")[1]) || venue;
   const firstName = name && !name.includes("@") ? name.trim().split(" ")[0] : "there";
   const many = g.sessions.length > 1;
+  const x = EXTRAS[g.key];
   const subject = `${venue} pop-ups are on: yoga${pop.outdoors ? " outside" : ""} in ${area} 🙌`;
   const html = page("olive", (sc) => `
     ${h1(sc, "It’s happening. 🙌")}
@@ -113,11 +138,12 @@ function renderPopupHeadsUp(g: SessionGroup, name?: string | null, notes: HeadsU
     ${msg(sc, `You asked for a Stretchy in ${esc(area)}. Good news: <strong>we’re back at ${esc(venue)}</strong>${many ? ` for ${g.sessions.length} Saturday mornings` : ""} this summer. Yoga${pop.outdoors ? " outside on the lawn" : ""}, then coffee and chats.`)}
     ${box(sc, `
       ${label(sc, many ? "Pick your date" : "The date")}
-      ${g.sessions.map((s) => row(sc, `<a href="${APP_URL}/sessions/${s.id}" style="color:${sc.text};font-weight:700;">${esc(day(s.starts_at))}</a> · ${esc(timeRange(s))}${s.teacher ? ` · with ${esc(s.teacher)}` : ""}`)).join("")}
+      ${g.sessions.map((s) => row(sc, `<a href="${APP_URL}/sessions/${s.id}" style="color:${sc.text};font-weight:700;">${esc(day(s.starts_at))}</a> · ${esc(dotted(timeRange(s)))}`)).join("")}
     `)}
     ${button(sc, `${APP_URL}/sessions?show=popups`, "Hold my place")}
     ${box(sc, `
       ${label(sc, "The details")}
+      ${x ? row(sc, `<strong>What:</strong> ${esc(x.what)}`) : ""}
       ${row(sc, `<strong>Where:</strong> ${esc(tidy(first.location_name))}${first.location_address ? `, ${esc(tidy(first.location_address))}` : ""}${pop.outdoors ? " (outside)" : ""}`)}
       ${row(sc, `<strong>Price:</strong> ${esc(popupPriceWith(pop))}`)}
       ${first.max_attendees ? row(sc, `<strong>Places:</strong> ${first.max_attendees} max`) : ""}
@@ -126,12 +152,12 @@ function renderPopupHeadsUp(g: SessionGroup, name?: string | null, notes: HeadsU
       ${pop.outdoors ? row(sc, "<strong>Weather:</strong> we’ll make the call the night before. If we call it off, you don’t pay.") : ""}
     `)}
     ${notes.question ? box(sc, `${label(sc, "Quick question")}<p style="color:${sc.text};font-size:18px;font-weight:900;line-height:1.2;margin:0 0 8px;">${esc(notes.question.title)}</p>${row(sc, esc(notes.question.text))}`) : ""}
-    ${notes.ps ? msg(sc, `${esc(notes.ps)} <a href="${APP_URL}/sessions" style="color:${sc.text};font-weight:700;">See what’s on</a>`) : ""}
+    ${notes.ps || x ? psLine(sc, notes.ps ?? x.ps, `${APP_URL}/sessions?show=popups`) : ""}
     <p style="color:${sc.text};font-size:15px;line-height:1.55;margin:0 0 18px;">See you there,<br>The Stretchy team</p>
     <p style="color:${sc.text};font-size:12px;line-height:1.5;margin:0 0 6px;">You’re getting this because you asked us to let you know about a Stretchy in ${esc(area)}. Rather not hear from us? Just reply and we’ll take you off the list.</p>
     <p style="font-size:12px;margin:0 0 6px;"><a href="${APP_URL}/terms#cancellation" style="color:${sc.text};">Cancellation policy ↗</a></p>
-  `, { highlight: false });
-  return { subject, html };
+  `, { highlight: false, hero: heroOf(x) });
+  return { subject, html: x ? lockColours(html) : html };
 }
 
 export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: HeadsUpNotes): { subject: string; html: string } {
@@ -140,8 +166,16 @@ export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: Hea
   const [where, when] = g.title.split("|").map((p) => p.trim());
   const plural = when ? `${when.toLowerCase()}s` : "sessions";
   const firstName = name && !name.includes("@") ? name.trim().split(" ")[0] : "there";
-  const social = [tidy(first.social_stretch_venue), tidy(first.social_stretch_note)].filter(Boolean).join(" · ");
-  const scheme = SCHEMES.find(([k]) => plain(where).includes(k))?.[1] ?? "orange";
+  const x = EXTRAS[g.key];
+  const what = x?.what ?? tidy(first.description);
+  const range = (s: SessionRow) => (x ? dotted(timeRange(s)) : timeRange(s));
+  const socialVenue = tidy(first.social_stretch_venue);
+  const socialNote = tidy(first.social_stretch_note);
+  const social = x && socialVenue
+    // "Water Boy St Heliers, 3 min walk (pay your own)"
+    ? `${socialVenue}${socialNote ? `, ${socialNote.replace(/\s*·\s*(pay your own.*)$/i, " ($1)")}` : ""}`
+    : [socialVenue, socialNote].filter(Boolean).join(" · ");
+  const scheme = x?.scheme ?? SCHEMES.find(([k]) => plain(where).includes(k))?.[1] ?? "orange";
   const subject = `From ${day(first.starts_at)}: ${where} ${plural} are on 🙌`;
   const more = g.sessions.length - SHOW;
 
@@ -152,20 +186,22 @@ export function renderHeadsUp(g: SessionGroup, name?: string | null, notes?: Hea
     ${button(sc, `${APP_URL}/sessions/${first.id}`, "Hold my place")}
     ${box(sc, `
       ${label(sc, "The schedule")}
-      ${g.sessions.slice(0, SHOW).map((s) => row(sc, `<strong>${esc(day(s.starts_at))}</strong> · ${esc(timeRange(s))}`)).join("")}
+      ${g.sessions.slice(0, SHOW).map((s) => row(sc, `<strong>${esc(day(s.starts_at))}</strong> · ${esc(range(s))}`)).join("")}
       ${more > 0 ? row(sc, `<a href="${APP_URL}/sessions" style="color:${sc.text};font-weight:700;">+ ${more} more</a>`) : ""}
     `)}
     ${box(sc, `
       ${label(sc, "The details")}
       ${first.location_name ? row(sc, `<strong>Where:</strong> ${esc(tidy(first.location_name))}${first.location_address ? `, ${esc(tidy(first.location_address))}` : ""}`) : ""}
-      ${first.description ? row(sc, `<strong>What:</strong> ${esc(tidy(first.description))}`) : ""}
+      ${what ? row(sc, `<strong>What:</strong> ${esc(what)}`) : ""}
       ${social ? row(sc, `<strong>Social Stretch after:</strong> ${esc(social)}`) : ""}
     `)}
-    ${msg(sc, `Hold your place now and see <strong>people-powered pricing</strong> in action: the more who join, the better for everyone. So bring your mates!`)}    <p style="color:${sc.text};font-size:15px;line-height:1.55;margin:0 0 18px;">See you there,<br>The Stretchy team</p>
+    ${msg(sc, `Hold your place now and see <strong>people-powered pricing</strong> in action: the more who join, the better for everyone. So bring your mates!`)}
+    ${notes?.ps || x ? psLine(sc, notes?.ps ?? x.ps, `${APP_URL}/sessions/${first.id}`) : ""}
+    <p style="color:${sc.text};font-size:15px;line-height:1.55;margin:0 0 18px;">See you there,<br>The Stretchy team</p>
     <p style="color:${sc.text};font-size:12px;line-height:1.5;margin:0 0 6px;opacity:.8;">You’re getting this one-off email because you asked to hear if this session went ahead. Questions? Just reply.</p>
     <p style="font-size:12px;margin:0 0 6px;"><a href="${APP_URL}/#how-it-works" style="color:${sc.text};">How it works ↗</a> · <a href="${APP_URL}/terms#cancellation" style="color:${sc.text};">Cancellation policy ↗</a></p>
-  `, { highlight: false });
-  return { subject, html };
+  `, { highlight: false, hero: heroOf(x) });
+  return { subject, html: x ? lockColours(html) : html };
 }
 
 /** Sends one heads-up and logs it. Never throws. */

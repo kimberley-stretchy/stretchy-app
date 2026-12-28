@@ -155,19 +155,32 @@ export function page(
   schemeName: string,
   inner: (sc: Scheme) => string,
   // afterFooter: a last line under the footer (newsletters put Unsubscribe here).
-  opts: { highlight?: boolean; afterFooter?: (sc: Scheme) => string; footer?: EmailFooter } = {}
+  // hero: a banner image at the very top, instead of the logo line.
+  opts: { highlight?: boolean; hero?: { src: string; alt: string }; afterFooter?: (sc: Scheme) => string; footer?: EmailFooter } = {}
 ) {
   const sc = SCHEMES[schemeName] ?? SCHEMES.cream;
   const showHighlight = opts.highlight !== false;
   return `<div style="background:${sc.bg};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;">
     <div style="max-width:520px;margin:0 auto;padding:30px 26px 20px;">
-      ${header(sc)}
+      ${opts.hero
+        // The alt text is styled to read as a line of its own when images are off.
+        ? // Spacing sits on the table, not the image: some mail apps drop image margins.
+          `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;"><tr><td align="left" style="padding:0 0 22px;"><img src="${opts.hero.src}" alt="${opts.hero.alt}" width="520" style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:16px;margin:0;color:${sc.text};font-size:15px;font-weight:700;line-height:1.4;" /></td></tr></table>`
+        : header(sc)}
       ${inner(sc)}
     </div>
     ${showHighlight ? highlightBlock(sc) : ""}
     ${brandFooter(sc, opts.footer)}
     ${opts.afterFooter ? opts.afterFooter(sc) : ""}
   </div>`;
+}
+
+/**
+ * Asks mail apps to show the colours exactly as designed, instead of remixing
+ * them for dark mode (Apple Mail and others honour this; a few apps don't).
+ */
+export function lockColours(html: string) {
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"><style>:root{color-scheme:light only;supported-color-schemes:light only;}</style></head><body style="margin:0;padding:0;">${html}</body></html>`;
 }
 
 // ─── EMAIL TEMPLATES ──────────────────────────────────────────────────────────
