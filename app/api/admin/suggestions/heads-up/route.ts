@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/adminAuth";
-import { HQ_EMAIL } from "@/lib/stretchy-email";
+import { HQ_EMAIL, APP_URL } from "@/lib/stretchy-email";
+import { notifyHQ } from "@/lib/notifyLifecycle";
 import { upcomingGroups, matchGroup, renderHeadsUp, sendHeadsUp, headsUpType } from "@/lib/suggestionHeadsUp";
+
+// Emails go one at a time (rate limit), so allow time for a long list.
+export const maxDuration = 60;
 
 function getAdmin() {
   return createClient(
@@ -35,7 +39,8 @@ export async function GET(request: NextRequest) {
 //   preview → the email as it will look
 //   test    → one copy to HQ only
 //   send    → to the ticked people on this suggestion who asked to hear,
-//             skipping anyone already told about these sessions.
+//             skipping anyone already told about these sessions. HQ then gets
+//             a copy of the email and a receipt of who it went to.
 export async function POST(request: NextRequest) {
   const authed = await requireAdmin(request);
   if ("error" in authed) return authed.error;
@@ -71,6 +76,24 @@ export async function POST(request: NextRequest) {
   for (const c of to) {
     (await sendHeadsUp(group, c.email, c.name)) ? sent.push(c.email) : failed.push(c.email);
     await new Promise((r) => setTimeout(r, 600)); // stay under the email provider's rate limit
+  }
+  if (sent.length + failed.length > 0) {
+    const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    if (sent.length > 0) await sendHeadsUp(group, HQ_EMAIL, "Kimberley", "suggestion_copy", undefined, "[Your copy] ");
+    await new Promise((r) => setTimeout(r, 600));
+    const when = new Date().toLocaleString("en-NZ", { timeZone: "Pacific/Auckland", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", hour12: true });
+    await notifyHQ({
+      subject: `Heads-up receipt: ${group.title}, sent to ${sent.length}`,
+      kicker: "Stretchy HQ · Heads-up receipt",
+      heading: sent.length > 0 ? `Sent to ${sent.length} ${sent.length === 1 ? "person" : "people"}. ✅` : "Nothing went out.",
+      rows: [
+        `<strong>${esc(group.title)}</strong>`,
+        `Sent ${when}.`,
+        ...sent.map((e) => `✅ ${esc(e)}`),
+        ...failed.map((e) => `⚠️ ${esc(e)}: didn’t go through. They’re still ticked in HQ, so you can try again.`),
+      ],
+      cta: { href: `${APP_URL}/admin/suggestions`, text: "Open Future sessions" },
+    });
   }
   return NextResponse.json({ ok: true, sent, failed, skipped: b.emails.length - to.length });
 }

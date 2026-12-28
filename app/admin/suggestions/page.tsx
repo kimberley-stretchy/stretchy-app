@@ -79,7 +79,7 @@ function HeadsUp({ s, data, onSent }: { s: Suggestion; data: HeadsUpData; onSent
     setBusy(false);
     if (!res || !res.ok) return setNote(d.error ?? "Couldn’t send. Nothing has gone out.");
     onSent(key, d.sent ?? []);
-    setNote(`Sent to ${(d.sent ?? []).length}.${d.failed?.length ? ` Didn’t go through: ${d.failed.join(", ")}.` : ""}`);
+    setNote(`Sent to ${(d.sent ?? []).length}. A copy and a receipt are in your inbox.${d.failed?.length ? ` Didn’t go through: ${d.failed.join(", ")}.` : ""}`);
   }
 
   if (wanting.length === 0) return <p style={{ fontSize: 13, color: "rgba(20,17,15,.6)", margin: "8px 0 0" }}>Nobody on this one asked to hear if it goes ahead.</p>;
