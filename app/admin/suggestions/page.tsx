@@ -28,12 +28,13 @@ type Suggestion = {
 const realPeople = (s: Suggestion) => new Set((s.contacts ?? []).map((c) => c.email.toLowerCase())).size;
 
 type Group = { key: string; title: string; count: number; firstAt: string };
-type HeadsUpData = { groups: Group[]; sent: Record<string, string[]>; suggested: Record<string, string | null> };
+type HeadsUpData = { groups: Group[]; sent: Record<string, string[]>; sentAt?: Record<string, Record<string, string>>; suggested: Record<string, string | null> };
 
 const pill = (on = false): React.CSSProperties => ({ padding: "8px 16px", borderRadius: 999, border: `2px solid ${T.ink}`, background: on ? T.ink : "transparent", color: on ? T.cream : T.ink, fontFamily: T.mono, fontSize: 10, fontWeight: 800, letterSpacing: "0.1em", cursor: "pointer" });
 
 // "It's on": pick which sessions answer this suggestion, check the email, tick
-// who gets it, send. People already told about those sessions are unticked.
+// who gets it, send. People already told about those sessions start unticked;
+// ticking one emails them again.
 function HeadsUp({ s, data, onSent }: { s: Suggestion; data: HeadsUpData; onSent: (key: string, emails: string[]) => void }) {
   const wanting = useMemo(() => {
     const seen = new Set<string>();
@@ -46,6 +47,10 @@ function HeadsUp({ s, data, onSent }: { s: Suggestion; data: HeadsUpData; onSent
   }, [s.contacts]);
   const [key, setKey] = useState(data.suggested[s.id] ?? "");
   const told = useMemo(() => new Set(data.sent[key] ?? []), [data.sent, key]);
+  const toldOn = (e: string) => {
+    const at = data.sentAt?.[key]?.[e];
+    return at ? ` ${new Date(at).toLocaleDateString("en-NZ", { timeZone: "Pacific/Auckland", day: "numeric", month: "short" })}` : "";
+  };
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,9 +77,11 @@ function HeadsUp({ s, data, onSent }: { s: Suggestion; data: HeadsUpData; onSent
   }
   async function send() {
     const title = data.groups.find((g) => g.key === key)?.title ?? "these sessions";
-    if (!confirm(`Email ${ticked.size} ${ticked.size === 1 ? "person" : "people"} that ${title} is on? This can't be undone.`)) return;
+    const again = Array.from(ticked).filter((e) => told.has(e));
+    const twice = again.length ? ` ${again.length} of them ${again.length === 1 ? "has" : "have"} already had an email about these sessions and will get another.` : "";
+    if (!confirm(`Email ${ticked.size} ${ticked.size === 1 ? "person" : "people"} that ${title} is on?${twice} This can't be undone.`)) return;
     setBusy(true);
-    const res = await fetch("/api/admin/suggestions/heads-up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "send", suggestionId: s.id, groupKey: key, emails: Array.from(ticked) }) }).catch(() => null);
+    const res = await fetch("/api/admin/suggestions/heads-up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "send", suggestionId: s.id, groupKey: key, emails: Array.from(ticked), again }) }).catch(() => null);
     const d = res ? await res.json().catch(() => ({})) : {};
     setBusy(false);
     if (!res || !res.ok) return setNote(d.error ?? "Couldn’t send. Nothing has gone out.");
@@ -96,13 +103,14 @@ function HeadsUp({ s, data, onSent }: { s: Suggestion; data: HeadsUpData; onSent
         <>
           <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontFamily: T.mono, fontSize: 10, fontWeight: 800, letterSpacing: "0.1em" }}>WHO GETS IT</span>
+            {wanting.some((c) => told.has(c.email.toLowerCase())) && <span style={{ fontSize: 12, color: "rgba(20,17,15,.6)" }}>Already told? Tick them to email them again.</span>}
             {wanting.map((c) => {
               const e = c.email.toLowerCase();
               const already = told.has(e);
               return (
-                <label key={e} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, opacity: already ? 0.55 : 1 }}>
-                  <input type="checkbox" disabled={already} checked={ticked.has(e)} onChange={() => setTicked((t) => { const n = new Set(t); if (n.has(e)) n.delete(e); else n.add(e); return n; })} style={{ accentColor: T.ink }} />
-                  {c.email}{already ? " · already told" : ""}
+                <label key={e} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, opacity: already && !ticked.has(e) ? 0.55 : 1 }}>
+                  <input type="checkbox" checked={ticked.has(e)} onChange={() => setTicked((t) => { const n = new Set(t); if (n.has(e)) n.delete(e); else n.add(e); return n; })} style={{ accentColor: T.ink }} />
+                  {c.email}{already ? ` · already told${toldOn(e)}` : ""}
                 </label>
               );
             })}
@@ -191,7 +199,7 @@ export default function AdminSuggestionsPage() {
                   {headsUp && <button onClick={() => setOpenId(openId === s.id ? null : s.id)} style={pill(openId === s.id)}>EMAIL HEADS-UP</button>}
                 </div>
                 {openId === s.id && headsUp && (
-                  <HeadsUp s={s} data={headsUp} onSent={(key, emails) => setHeadsUp((h) => h && { ...h, sent: { ...h.sent, [key]: [...(h.sent[key] ?? []), ...emails.map((e) => e.toLowerCase())] } })} />
+                  <HeadsUp s={s} data={headsUp} onSent={(key, emails) => setHeadsUp((h) => h && { ...h, sent: { ...h.sent, [key]: [...(h.sent[key] ?? []), ...emails.map((e) => e.toLowerCase())] }, sentAt: { ...h.sentAt, [key]: { ...h.sentAt?.[key], ...Object.fromEntries(emails.map((e) => [e.toLowerCase(), new Date().toISOString()])) } } })} />
                 )}
               </div>
             ))}
