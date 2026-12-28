@@ -24,22 +24,26 @@ export async function GET(request: NextRequest) {
   const admin = getAdmin();
   const [groups, { data: log }, { data: suggestions }] = await Promise.all([
     upcomingGroups(admin),
-    admin.from("email_log").select("recipient, email_type").like("email_type", "suggestion_heads_up_%").eq("status", "sent"),
+    admin.from("email_log").select("recipient, email_type, created_at").like("email_type", "suggestion_heads_up_%").eq("status", "sent").order("created_at", { ascending: true }),
     admin.from("suggestions").select("id, preferred_neighbourhood, preferred_time"),
   ]);
   const sent: Record<string, string[]> = {};
   for (const g of groups) sent[g.key] = (log ?? []).filter((l) => l.email_type === headsUpType(g.key)).map((l) => (l.recipient ?? "").toLowerCase());
+  // When each person was last told, so HQ can see before emailing them again.
+  const sentAt: Record<string, Record<string, string>> = {};
+  for (const g of groups) sentAt[g.key] = Object.fromEntries((log ?? []).filter((l) => l.email_type === headsUpType(g.key)).map((l) => [(l.recipient ?? "").toLowerCase(), l.created_at as string]));
   const options = groups.map((g) => ({ key: g.key, title: g.title, count: g.sessions.length, firstAt: g.sessions[0].starts_at }));
   const suggested: Record<string, string | null> = {};
   for (const s of suggestions ?? []) suggested[s.id] = matchGroup(s.preferred_neighbourhood, s.preferred_time, options);
-  return NextResponse.json({ groups: options, sent, suggested });
+  return NextResponse.json({ groups: options, sent, sentAt, suggested });
 }
 
 // POST /api/admin/suggestions/heads-up — { mode, suggestionId, groupKey, emails? }
 //   preview → the email as it will look
 //   test    → one copy to HQ only
 //   send    → to the ticked people on this suggestion who asked to hear,
-//             skipping anyone already told about these sessions. HQ then gets
+//             skipping anyone already told about these sessions, unless HQ
+//             ticked them on purpose (again: their emails). HQ then gets
 //             a copy of the email and a receipt of who it went to.
 export async function POST(request: NextRequest) {
   const authed = await requireAdmin(request);
@@ -63,10 +67,11 @@ export async function POST(request: NextRequest) {
   const { data: log } = await admin.from("email_log").select("recipient").eq("email_type", headsUpType(group.key)).eq("status", "sent");
   const told = new Set((log ?? []).map((l) => (l.recipient ?? "").toLowerCase()));
   const ticked = new Set(b.emails.map((e: unknown) => String(e).toLowerCase()));
+  const again = new Set((Array.isArray(b.again) ? b.again : []).map((e: unknown) => String(e).toLowerCase()));
   const seen = new Set<string>();
   const to = (contacts ?? []).filter((c) => {
     const e = (c.email ?? "").toLowerCase();
-    if (!e || !ticked.has(e) || told.has(e) || seen.has(e)) return false;
+    if (!e || !ticked.has(e) || (told.has(e) && !again.has(e)) || seen.has(e)) return false;
     seen.add(e);
     return true;
   });
